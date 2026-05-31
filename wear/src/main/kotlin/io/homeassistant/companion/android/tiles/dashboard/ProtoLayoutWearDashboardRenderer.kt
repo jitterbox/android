@@ -12,14 +12,19 @@ import androidx.wear.protolayout.ModifiersBuilders
 import androidx.wear.protolayout.material.ChipColors
 import androidx.wear.protolayout.material.Colors
 import androidx.wear.protolayout.material.CompactChip
+import androidx.wear.protolayout.material3.ColorScheme
+import androidx.wear.protolayout.material3.materialScope
+import androidx.wear.protolayout.material3.primaryLayout
+import androidx.wear.protolayout.types.argb
 import io.homeassistant.companion.android.R
 import io.homeassistant.companion.android.common.R as commonR
 import io.homeassistant.companion.android.common.data.wear.dashboard.WearDashboardRenderer
-import io.homeassistant.companion.android.common.data.wear.dashboard.state.WearDashboardResolvedState
 import io.homeassistant.companion.android.common.data.wear.dashboard.model.WearDashboardAction
+import io.homeassistant.companion.android.common.data.wear.dashboard.model.WearDashboardBinding
 import io.homeassistant.companion.android.common.data.wear.dashboard.model.WearDashboardCapabilities
 import io.homeassistant.companion.android.common.data.wear.dashboard.model.WearDashboardComponent
 import io.homeassistant.companion.android.common.data.wear.dashboard.model.WearDashboardConfig
+import io.homeassistant.companion.android.common.data.wear.dashboard.state.WearDashboardResolvedState
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -28,6 +33,7 @@ private const val BUTTON_SIZE_DP = 48f
 private const val ICON_SIZE_DP = 24f
 private const val SPACING_DP = 4f
 private const val PROGRESS_RING_THICKNESS_DP = 4f
+private const val TILE_BACKGROUND_COLOR = 0xFF000000.toInt()
 
 /**
  * Renders Wear Dashboard components into ProtoLayout [LayoutElement] trees for tiles.
@@ -65,7 +71,7 @@ class ProtoLayoutWearDashboardRenderer @Inject constructor(
         val context = applicationContext ?: return emptyStateText("Missing context")
         val deviceParams = deviceParameters ?: return emptyStateText("Missing device parameters")
 
-        return renderComponent(
+        val content = renderComponent(
             context = context,
             deviceParams = deviceParams,
             component = page.root,
@@ -73,6 +79,8 @@ class ProtoLayoutWearDashboardRenderer @Inject constructor(
             capabilities = capabilities,
             depth = 0,
         ) ?: emptyStateText("Unsupported layout")
+
+        return wrapInPrimaryLayout(context, deviceParams, content)
     }
 
     private var applicationContext: Context? = null
@@ -112,14 +120,35 @@ class ProtoLayoutWearDashboardRenderer @Inject constructor(
             }
         }
 
+        val enabled = isComponentEnabled(component, state)
+
         return when (component) {
             is WearDashboardComponent.Text -> renderText(component, state)
             is WearDashboardComponent.Icon -> renderIcon(component, state)
-            is WearDashboardComponent.Button -> renderButton(context, deviceParams, component, state)
-            is WearDashboardComponent.StatusChip -> renderStatusChip(context, deviceParams, component, state)
+            is WearDashboardComponent.Button -> renderButton(
+                context,
+                deviceParams,
+                component,
+                state,
+                enabled = enabled,
+            )
+            is WearDashboardComponent.StatusChip -> renderStatusChip(
+                context,
+                deviceParams,
+                component,
+                state,
+                enabled = enabled,
+            )
             is WearDashboardComponent.ProgressRing -> renderProgressRing(component, state, capabilities)
             is WearDashboardComponent.Row -> renderRow(context, deviceParams, component, state, capabilities, depth)
-            is WearDashboardComponent.Column -> renderColumn(context, deviceParams, component, state, capabilities, depth)
+            is WearDashboardComponent.Column -> renderColumn(
+                context,
+                deviceParams,
+                component,
+                state,
+                capabilities,
+                depth,
+            )
             is WearDashboardComponent.Box -> renderBox(context, deviceParams, component, state, capabilities, depth)
             is WearDashboardComponent.Conditional -> renderConditional(
                 context,
@@ -129,9 +158,77 @@ class ProtoLayoutWearDashboardRenderer @Inject constructor(
                 capabilities,
                 depth,
             )
+            is WearDashboardComponent.Card -> renderCard(
+                context,
+                deviceParams,
+                component,
+                state,
+                capabilities,
+                depth,
+            )
+            is WearDashboardComponent.Chip -> renderChip(
+                context,
+                deviceParams,
+                component,
+                state,
+                enabled = enabled,
+            )
+            is WearDashboardComponent.ToggleChip -> renderToggleChip(
+                context,
+                deviceParams,
+                component,
+                state,
+                enabled = enabled,
+            )
+            is WearDashboardComponent.Slider -> renderSlider(component, state, capabilities)
+            is WearDashboardComponent.Stepper -> renderStepper(component, state)
+            is WearDashboardComponent.Picker -> renderPicker(
+                context,
+                deviceParams,
+                component,
+                state,
+                enabled = enabled,
+            )
+            is WearDashboardComponent.PageIndicator -> renderPageIndicator(component, state)
+            is WearDashboardComponent.EdgeButton -> renderEdgeButton(
+                context,
+                deviceParams,
+                component,
+                state,
+                enabled = enabled,
+            )
+            is WearDashboardComponent.Expandable -> renderExpandable(
+                context,
+                deviceParams,
+                component,
+                state,
+                capabilities,
+                depth,
+            )
+            is WearDashboardComponent.SwipeReveal -> renderSwipeReveal(
+                context,
+                deviceParams,
+                component,
+                state,
+                capabilities,
+                depth,
+            )
+            is WearDashboardComponent.AutoPage -> renderAutoPage(
+                context,
+                deviceParams,
+                component,
+                state,
+                capabilities,
+                depth,
+            )
         }?.let { element ->
-            applyComponentActions(element, component)
+            applyComponentActions(element, component, enabled)
         }
+    }
+
+    private fun isComponentEnabled(component: WearDashboardComponent, state: WearDashboardResolvedState): Boolean {
+        val binding = component.enabled ?: return true
+        return WearDashboardLayoutRules.isEnabled(stateResolver.resolveString(binding, state))
     }
 
     private fun renderText(component: WearDashboardComponent.Text, state: WearDashboardResolvedState): LayoutElement {
@@ -163,6 +260,7 @@ class ProtoLayoutWearDashboardRenderer @Inject constructor(
         deviceParams: DeviceParameters,
         component: WearDashboardComponent.Button,
         state: WearDashboardResolvedState,
+        enabled: Boolean,
     ): LayoutElement {
         val label = component.text?.let { stateResolver.resolveString(it, state) }.orEmpty()
         val iconName = component.icon?.let { stateResolver.resolveString(it, state) }
@@ -174,7 +272,11 @@ class ProtoLayoutWearDashboardRenderer @Inject constructor(
                 .setWidth(DimensionBuilders.dp(BUTTON_SIZE_DP))
                 .setHeight(DimensionBuilders.dp(BUTTON_SIZE_DP))
                 .setModifiers(
-                    clickableModifiers(component.tapAction, component.id),
+                    clickableModifiers(
+                        action = component.tapAction,
+                        componentId = component.id,
+                        enabled = enabled,
+                    ),
                 )
                 .addContent(
                     LayoutElementBuilders.Image.Builder()
@@ -187,7 +289,7 @@ class ProtoLayoutWearDashboardRenderer @Inject constructor(
         }
 
         val theme = materialColors(context)
-        val clickable = component.tapAction?.let { action ->
+        val clickable = component.tapAction?.takeIf { enabled }?.let { action ->
             ModifiersBuilders.Clickable.Builder()
                 .setId(actionSerializer.registerAction(action, component.id))
                 .setOnClick(ActionBuilders.LoadAction.Builder().build())
@@ -216,29 +318,35 @@ class ProtoLayoutWearDashboardRenderer @Inject constructor(
         deviceParams: DeviceParameters,
         component: WearDashboardComponent.StatusChip,
         state: WearDashboardResolvedState,
+        enabled: Boolean,
     ): LayoutElement {
         val stateText = stateResolver.resolveString(component.state, state)
         val labelText = component.label?.let { stateResolver.resolveString(it, state) }
         val chipText = listOfNotNull(labelText?.takeIf { it.isNotBlank() }, stateText)
             .joinToString(": ")
 
-        val clickable = component.tapAction?.let { action ->
+        val tapAction = component.tapAction?.takeIf { enabled }
+        val clickable = tapAction?.let { action ->
             ModifiersBuilders.Clickable.Builder()
                 .setId(actionSerializer.registerAction(action, component.id))
                 .setOnClick(ActionBuilders.LoadAction.Builder().build())
                 .build()
-        } ?: ModifiersBuilders.Clickable.Builder()
-            .setId("status_chip")
-            .setOnClick(ActionBuilders.LoadAction.Builder().build())
-            .build()
+        }
 
-        return CompactChip.Builder(
-            context,
-            chipText.ifEmpty { " " },
-            clickable,
-            deviceParams,
-        )
-            .setChipColors(ChipColors.primaryChipColors(materialColors(context)))
+        if (clickable != null) {
+            return CompactChip.Builder(
+                context,
+                chipText.ifEmpty { " " },
+                clickable,
+                deviceParams,
+            )
+                .setChipColors(ChipColors.primaryChipColors(materialColors(context)))
+                .build()
+        }
+
+        return LayoutElementBuilders.Text.Builder()
+            .setText(chipText)
+            .setMaxLines(2)
             .build()
     }
 
@@ -379,11 +487,280 @@ class ProtoLayoutWearDashboardRenderer @Inject constructor(
         renderComponent(context, deviceParams, child, state, capabilities, depth)
     }
 
+    private fun renderChip(
+        context: Context,
+        deviceParams: DeviceParameters,
+        component: WearDashboardComponent.Chip,
+        state: WearDashboardResolvedState,
+        enabled: Boolean,
+    ): LayoutElement = renderCompactChipFromLabel(
+        context = context,
+        deviceParams = deviceParams,
+        label = stateResolver.resolveString(component.label, state),
+        tapAction = component.tapAction,
+        componentId = component.id,
+        enabled = enabled,
+    )
+
+    private fun renderToggleChip(
+        context: Context,
+        deviceParams: DeviceParameters,
+        component: WearDashboardComponent.ToggleChip,
+        state: WearDashboardResolvedState,
+        enabled: Boolean,
+    ): LayoutElement {
+        val label = stateResolver.resolveString(component.label, state)
+        val checked = stateResolver.isTruthy(stateResolver.resolveString(component.checked, state))
+        val chipText = if (checked) "$label: on" else "$label: off"
+        return renderCompactChipFromLabel(
+            context = context,
+            deviceParams = deviceParams,
+            label = chipText,
+            tapAction = component.tapAction,
+            componentId = component.id,
+            enabled = enabled,
+        )
+    }
+
+    private fun renderSlider(
+        component: WearDashboardComponent.Slider,
+        state: WearDashboardResolvedState,
+        capabilities: WearDashboardCapabilities,
+    ): LayoutElement = renderProgressRing(
+        component = WearDashboardComponent.ProgressRing(
+            id = component.id,
+            value = component.value,
+            min = component.min,
+            max = component.max,
+        ),
+        state = state,
+        capabilities = capabilities,
+    )
+
+    private fun renderStepper(
+        component: WearDashboardComponent.Stepper,
+        state: WearDashboardResolvedState,
+    ): LayoutElement {
+        val rawValue = stateResolver.resolveString(component.value, state)
+        val numericValue = stateResolver.parseInt(rawValue, component.min)
+        return LayoutElementBuilders.Text.Builder()
+            .setText("$numericValue")
+            .setMaxLines(1)
+            .build()
+    }
+
+    private fun renderPicker(
+        context: Context,
+        deviceParams: DeviceParameters,
+        component: WearDashboardComponent.Picker,
+        state: WearDashboardResolvedState,
+        enabled: Boolean,
+    ): LayoutElement {
+        val valueText = stateResolver.resolveString(component.value, state)
+        return renderCompactChipFromLabel(
+            context = context,
+            deviceParams = deviceParams,
+            label = valueText,
+            tapAction = component.tapAction,
+            componentId = component.id,
+            enabled = enabled,
+        )
+    }
+
+    private fun renderPageIndicator(
+        component: WearDashboardComponent.PageIndicator,
+        state: WearDashboardResolvedState,
+    ): LayoutElement {
+        val selected = stateResolver.parseInt(
+            stateResolver.resolveString(component.selectedPage, state),
+            default = 0,
+        )
+        val pageText = "${selected.coerceIn(0, component.pageCount - 1) + 1}/${component.pageCount}"
+        return LayoutElementBuilders.Text.Builder()
+            .setText(pageText)
+            .setMaxLines(1)
+            .build()
+    }
+
+    private fun renderEdgeButton(
+        context: Context,
+        deviceParams: DeviceParameters,
+        component: WearDashboardComponent.EdgeButton,
+        state: WearDashboardResolvedState,
+        enabled: Boolean,
+    ): LayoutElement = renderButton(
+        context = context,
+        deviceParams = deviceParams,
+        component = WearDashboardComponent.Button(
+            id = component.id,
+            text = component.label,
+            icon = component.icon,
+            tapAction = component.tapAction,
+            holdAction = component.holdAction,
+        ),
+        state = state,
+        enabled = enabled,
+    )
+
+    private fun renderCard(
+        context: Context,
+        deviceParams: DeviceParameters,
+        component: WearDashboardComponent.Card,
+        state: WearDashboardResolvedState,
+        capabilities: WearDashboardCapabilities,
+        depth: Int,
+    ): LayoutElement {
+        val children = buildList {
+            component.title?.let { titleBinding ->
+                add(renderText(WearDashboardComponent.Text(text = titleBinding), state))
+            }
+            component.content?.let { content ->
+                renderComponent(context, deviceParams, content, state, capabilities, depth + 1)
+                    ?.let { add(it) }
+            }
+        }
+        return LayoutElementBuilders.Column.Builder().apply {
+            children.forEachIndexed { index, child ->
+                if (index > 0) {
+                    addContent(
+                        LayoutElementBuilders.Spacer.Builder()
+                            .setHeight(DimensionBuilders.dp(SPACING_DP))
+                            .build(),
+                    )
+                }
+                addContent(child)
+            }
+        }.build()
+    }
+
+    private fun renderExpandable(
+        context: Context,
+        deviceParams: DeviceParameters,
+        component: WearDashboardComponent.Expandable,
+        state: WearDashboardResolvedState,
+        capabilities: WearDashboardCapabilities,
+        depth: Int,
+    ): LayoutElement? = renderComponent(
+        context,
+        deviceParams,
+        component.header,
+        state,
+        capabilities,
+        depth + 1,
+    )
+
+    private fun renderSwipeReveal(
+        context: Context,
+        deviceParams: DeviceParameters,
+        component: WearDashboardComponent.SwipeReveal,
+        state: WearDashboardResolvedState,
+        capabilities: WearDashboardCapabilities,
+        depth: Int,
+    ): LayoutElement? = renderComponent(
+        context,
+        deviceParams,
+        component.primary,
+        state,
+        capabilities,
+        depth + 1,
+    )
+
+    private fun renderAutoPage(
+        context: Context,
+        deviceParams: DeviceParameters,
+        component: WearDashboardComponent.AutoPage,
+        state: WearDashboardResolvedState,
+        capabilities: WearDashboardCapabilities,
+        depth: Int,
+    ): LayoutElement {
+        val chips = WearDashboardLayoutRules
+            .limitChildren(component.slots, capabilities.maxChildrenPerContainer)
+            .mapNotNull { slot ->
+                val label = stateResolver.resolveString(
+                    WearDashboardBinding.EntityState(entityId = slot.entityId),
+                    state,
+                )
+                if (label.isBlank()) return@mapNotNull null
+                renderCompactChipFromLabel(
+                    context = context,
+                    deviceParams = deviceParams,
+                    label = label,
+                    tapAction = null,
+                    componentId = slot.id,
+                    enabled = true,
+                )
+            }
+        return LayoutElementBuilders.Column.Builder().apply {
+            chips.forEachIndexed { index, chip ->
+                if (index > 0) {
+                    addContent(
+                        LayoutElementBuilders.Spacer.Builder()
+                            .setHeight(DimensionBuilders.dp(SPACING_DP))
+                            .build(),
+                    )
+                }
+                addContent(chip)
+            }
+        }.build()
+    }
+
+    private fun renderCompactChipFromLabel(
+        context: Context,
+        deviceParams: DeviceParameters,
+        label: String,
+        tapAction: WearDashboardAction?,
+        componentId: String?,
+        enabled: Boolean,
+    ): LayoutElement {
+        val clickable = tapAction?.takeIf { enabled }?.let { action ->
+            ModifiersBuilders.Clickable.Builder()
+                .setId(actionSerializer.registerAction(action, componentId))
+                .setOnClick(ActionBuilders.LoadAction.Builder().build())
+                .build()
+        }
+        if (clickable != null) {
+            return CompactChip.Builder(
+                context,
+                label.ifEmpty { " " },
+                clickable,
+                deviceParams,
+            )
+                .setChipColors(ChipColors.primaryChipColors(materialColors(context)))
+                .build()
+        }
+        return LayoutElementBuilders.Text.Builder()
+            .setText(label)
+            .setMaxLines(2)
+            .build()
+    }
+
+    private fun wrapInPrimaryLayout(
+        context: Context,
+        deviceParams: DeviceParameters,
+        content: LayoutElement,
+    ): LayoutElement {
+        val tileColorScheme = ColorScheme(
+            background = TILE_BACKGROUND_COLOR.argb,
+            onBackground = 0xFFFFFFFF.toInt().argb,
+        )
+        return materialScope(
+            context = context,
+            deviceConfiguration = deviceParams,
+            allowDynamicTheme = false,
+            defaultColorScheme = tileColorScheme,
+        ) {
+            primaryLayout(
+                mainSlot = { content },
+            )
+        }
+    }
+
     private fun applyComponentActions(
         element: LayoutElement,
         component: WearDashboardComponent,
+        enabled: Boolean,
     ): LayoutElement {
-        if (component is WearDashboardComponent.Button) {
+        if (!enabled || component is WearDashboardComponent.Button) {
             return element
         }
         val tapAction = component.tapAction ?: return element
@@ -403,8 +780,12 @@ class ProtoLayoutWearDashboardRenderer @Inject constructor(
             .build()
     }
 
-    private fun clickableModifiers(action: WearDashboardAction?, componentId: String?): ModifiersBuilders.Modifiers {
-        if (action == null) {
+    private fun clickableModifiers(
+        action: WearDashboardAction?,
+        componentId: String?,
+        enabled: Boolean = true,
+    ): ModifiersBuilders.Modifiers {
+        if (action == null || !enabled) {
             return ModifiersBuilders.Modifiers.Builder().build()
         }
         return ModifiersBuilders.Modifiers.Builder()
@@ -427,9 +808,8 @@ class ProtoLayoutWearDashboardRenderer @Inject constructor(
         ContextCompat.getColor(context, android.R.color.white),
     )
 
-    private fun emptyStateText(message: String): LayoutElement =
-        LayoutElementBuilders.Text.Builder()
-            .setText(message)
-            .setMaxLines(3)
-            .build()
+    private fun emptyStateText(message: String): LayoutElement = LayoutElementBuilders.Text.Builder()
+        .setText(message)
+        .setMaxLines(3)
+        .build()
 }

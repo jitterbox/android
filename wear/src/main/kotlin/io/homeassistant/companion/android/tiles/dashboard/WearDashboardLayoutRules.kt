@@ -18,6 +18,18 @@ internal object WearDashboardLayoutRules {
     }
 
     /**
+     * Returns whether a component should accept interaction based on its optional enabled binding.
+     */
+    fun isEnabled(enabledValue: String?): Boolean {
+        if (enabledValue == null) return true
+        val normalized = enabledValue.trim().lowercase()
+        return normalized.isEmpty() ||
+            normalized !in DISABLED_VALUES &&
+            normalized != "0" &&
+            normalized != "false"
+    }
+
+    /**
      * Limits [children] to [maxChildren] while preserving order.
      */
     fun <T> limitChildren(children: List<T>, maxChildren: Int): List<T> =
@@ -29,4 +41,13 @@ internal object WearDashboardLayoutRules {
     fun canDescend(depth: Int, maxDepth: Int): Boolean = depth < maxDepth
 
     private val HIDDEN_VALUES = setOf("false", "off", "no", "hidden", "none")
+
+    private val DISABLED_VALUES = setOf(
+        "false",
+        "off",
+        "no",
+        "disabled",
+        "unavailable",
+        "unknown",
+    )
 }

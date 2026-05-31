@@ -16,12 +16,11 @@ import io.homeassistant.companion.android.common.R as commonR
 import io.homeassistant.companion.android.common.data.prefs.WearPrefsRepository
 import io.homeassistant.companion.android.common.data.servers.ServerManager
 import io.homeassistant.companion.android.common.data.wear.dashboard.WearDashboardRepository
-import io.homeassistant.companion.android.common.data.wear.dashboard.state.WearDashboardResolvedState
-import io.homeassistant.companion.android.common.data.wear.dashboard.state.WearDashboardStateCache
-import io.homeassistant.companion.android.common.data.wear.dashboard.state.getResolvedState
 import io.homeassistant.companion.android.common.data.wear.dashboard.model.ScreenShape
 import io.homeassistant.companion.android.common.data.wear.dashboard.model.WearDashboardCapabilities
 import io.homeassistant.companion.android.common.data.wear.dashboard.model.WearDashboardRefreshPolicy
+import io.homeassistant.companion.android.common.data.wear.dashboard.state.WearDashboardResolvedState
+import io.homeassistant.companion.android.common.data.wear.dashboard.state.WearDashboardStateCache
 import io.homeassistant.companion.android.home.HomeActivity
 import io.homeassistant.companion.android.tiles.MODIFIER_CLICK_REFRESH
 import io.homeassistant.companion.android.tiles.RESOURCE_REFRESH
@@ -72,10 +71,16 @@ class WearDashboardTile : TileService() {
             handleTileClick(tileId, lastClickableId)
         }
 
-        val dashboardId = dashboardRepository.getDashboardTileAssignmentAndSaveTileId(tileId)
+        val dashboardId = resolveDashboardId(tileId)
         val dashboard = dashboardId?.let { dashboardRepository.getDashboard(it) }
         val freshnessMillis = dashboard?.let { freshnessIntervalMillis(it.refreshPolicy) } ?: 0L
-        val resourcesVersion = "${dashboard?.id ?: "empty"}:${stateCache.getState(dashboardId.orEmpty())?.values?.hashCode() ?: 0}"
+        Timber.d(
+            "Dashboard tile request tileId=$tileId assignedId=$dashboardId " +
+                "dashboardFound=${dashboard != null} dashboardCount=${dashboardRepository.getAllDashboards().size}",
+        )
+        val resourcesVersion = "${dashboard?.id ?: "empty"}:${stateCache.getState(
+            dashboardId.orEmpty(),
+        )?.values?.hashCode() ?: 0}"
 
         Tile.Builder()
             .setResourcesVersion(resourcesVersion)
@@ -102,9 +107,23 @@ class WearDashboardTile : TileService() {
             .build()
     }
 
+    private suspend fun resolveDashboardId(tileId: Int): String? {
+        val assignedId = dashboardRepository.getDashboardTileAssignmentAndSaveTileId(tileId)
+        if (assignedId != null) {
+            return assignedId
+        }
+        val dashboards = dashboardRepository.getAllDashboards()
+        if (dashboards.size == 1) {
+            val dashboardId = dashboards.keys.first()
+            dashboardRepository.setTileDashboard(tileId = tileId, dashboardId = dashboardId)
+            return dashboardId
+        }
+        return null
+    }
+
     override fun onTileResourcesRequest(requestParams: ResourcesRequest): ListenableFuture<Resources> =
         serviceScope.future {
-            val dashboardId = dashboardRepository.getDashboardTileAssignmentAndSaveTileId(requestParams.tileId)
+            val dashboardId = resolveDashboardId(requestParams.tileId)
             val dashboard = dashboardId?.let { dashboardRepository.getDashboard(it) }
             val pageId = dashboard?.surfaces?.tile?.page
             val resolvedState = dashboardId?.let { stateCache.getState(it) }
@@ -229,7 +248,7 @@ class WearDashboardTile : TileService() {
         } else {
             ScreenShape.Square
         }
-        return WearDashboardCapabilities.fromDeviceParameters(
+        return WearDashboardCapabilities.forTile(
             screenWidthDp = deviceConfig.screenWidthDp,
             screenHeightDp = deviceConfig.screenHeightDp,
             screenShape = shape,
