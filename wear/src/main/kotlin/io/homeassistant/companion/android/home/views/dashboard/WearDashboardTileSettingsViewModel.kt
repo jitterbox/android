@@ -1,33 +1,39 @@
 package io.homeassistant.companion.android.home.views.dashboard
 
+import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import io.homeassistant.companion.android.common.data.wear.dashboard.WearDashboardRepository
 import io.homeassistant.companion.android.common.data.wear.dashboard.model.WearDashboardConfig
 import io.homeassistant.companion.android.common.data.wear.dashboard.state.WearDashboardStateCache
+import io.homeassistant.companion.android.tiles.dashboard.WearDashboardTile
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import timber.log.Timber
 
 private const val ARG_WEAR_DASHBOARD_TILE_ID = "wearDashboardTileId"
 
-/** UI state for dashboard tile settings preview. */
+/** UI state for dashboard tile settings and assignment. */
 data class WearDashboardTileSettingsUiState(
-    val dashboard: WearDashboardConfig? = null,
+    val assignedDashboardId: String? = null,
+    val dashboards: List<WearDashboardConfig> = emptyList(),
     val previewText: String = "",
 )
 
 /**
- * Loads the dashboard assigned to a tile instance for read-only preview.
+ * Loads synced dashboards and manages which dashboard is assigned to a tile instance.
  */
 @HiltViewModel
 class WearDashboardTileSettingsViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
+    @ApplicationContext private val context: Context,
     private val dashboardRepository: WearDashboardRepository,
     private val stateCache: WearDashboardStateCache,
 ) : ViewModel() {
@@ -39,12 +45,47 @@ class WearDashboardTileSettingsViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            val dashboardId = dashboardRepository.getDashboardTileAssignmentAndSaveTileId(tileId)
-            val dashboard = dashboardId?.let { dashboardRepository.getDashboard(it) }
-            val preview = dashboardId?.let { id ->
-                stateCache.getState(id)?.bindingValues?.values?.firstOrNull().orEmpty()
-            }.orEmpty()
-            _uiState.update { WearDashboardTileSettingsUiState(dashboard = dashboard, previewText = preview) }
+            refreshState()
+        }
+    }
+
+    /** Assigns [dashboardId] to this tile instance and refreshes the tile. */
+    fun assignDashboard(dashboardId: String) {
+        if (dashboardId == _uiState.value.assignedDashboardId) {
+            return
+        }
+        viewModelScope.launch {
+            dashboardRepository.setTileDashboard(tileId = tileId, dashboardId = dashboardId)
+            refreshState()
+            requestTileUpdate()
+        }
+    }
+
+    private suspend fun refreshState() {
+        val dashboards = dashboardRepository.getAllDashboards().values.sortedBy { it.title.orEmpty() }
+        var assignedDashboardId = dashboardRepository.getDashboardTileAssignmentAndSaveTileId(tileId)
+        if (assignedDashboardId == null && dashboards.size == 1) {
+            assignedDashboardId = dashboards.first().id
+            dashboardRepository.setTileDashboard(tileId = tileId, dashboardId = assignedDashboardId)
+            requestTileUpdate()
+        }
+        val preview = assignedDashboardId?.let { id ->
+            stateCache.getState(id)?.bindingValues?.values?.firstOrNull().orEmpty()
+        }.orEmpty()
+        _uiState.update {
+            WearDashboardTileSettingsUiState(
+                assignedDashboardId = assignedDashboardId,
+                dashboards = dashboards,
+                previewText = preview,
+            )
+        }
+    }
+
+    private fun requestTileUpdate() {
+        try {
+            WearDashboardTile.requestUpdate(context)
+        } catch (e: Exception) {
+            Timber.w(e, "Unable to request dashboard tile update after assignment")
         }
     }
 }

@@ -41,6 +41,7 @@ fun SettingWearLandingView(
     isAuthed: Boolean,
     navigateFavorites: () -> Unit,
     navigateTemplateTile: () -> Unit,
+    navigateDashboardTiles: () -> Unit,
     navigateDashboards: () -> Unit,
     loginWearOs: () -> Unit,
     onBackClicked: () -> Unit,
@@ -117,6 +118,13 @@ fun SettingWearLandingView(
                         enabled = true,
                         onClicked = navigateDashboards,
                     )
+                    SettingsRow(
+                        primaryText = stringResource(commonR.string.wear_dashboard_tiles),
+                        secondaryText = stringResource(commonR.string.wear_dashboard_tile_set_on_watch),
+                        mdiIcon = CommunityMaterial.Icon3.cmd_view_grid,
+                        enabled = true,
+                        onClicked = navigateDashboardTiles,
+                    )
                 }
                 else -> {
                     Button(
@@ -142,6 +150,7 @@ private fun PreviewSettingWearLandingView() {
         isAuthed = true,
         navigateFavorites = {},
         navigateTemplateTile = {},
+        navigateDashboardTiles = {},
         navigateDashboards = {},
         loginWearOs = {},
         onBackClicked = {},

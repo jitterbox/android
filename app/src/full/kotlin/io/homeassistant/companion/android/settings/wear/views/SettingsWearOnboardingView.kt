@@ -10,6 +10,7 @@ import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Scaffold
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.colorResource
@@ -36,8 +37,10 @@ internal fun SettingsWearOnboardingView(
         SettingsWearViewModel.SettingsWearOnboardingViewUiState(),
     )
 
-    if (uiState.installedOnDevices) {
-        onFinishInstallOnDevices()
+    LaunchedEffect(uiState.installedOnDevices) {
+        if (uiState.installedOnDevices) {
+            onFinishInstallOnDevices()
+        }
     }
 
     SettingsWearOnboardingViewContent(

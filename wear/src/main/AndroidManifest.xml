@@ -339,6 +339,10 @@
                     android:path="/updateFavorites" />
                 <data android:scheme="wear" android:host="*"
                     android:path="/updateTemplateTiles" />
+                <data android:scheme="wear" android:host="*"
+                    android:path="/updateWearDashboards" />
+                <data android:scheme="wear" android:host="*"
+                    android:path="/updateWearDashboardTiles" />
             </intent-filter>
         </service>
 

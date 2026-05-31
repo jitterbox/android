@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.IconButton
 import androidx.compose.material.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -59,10 +60,41 @@ fun LoadSettingsHomeView(
                     isAuthed = isAuthenticated,
                     navigateFavorites = { navController.navigate(SettingsWearMainView.FAVORITES) },
                     navigateTemplateTile = { navController.navigate(SettingsWearMainView.TEMPLATES) },
+                    navigateDashboardTiles = { navController.navigate(SettingsWearMainView.DASHBOARD_TILES) },
                     navigateDashboards = { navController.navigate(SettingsWearMainView.DASHBOARDS) },
                     loginWearOs = loginWearOs,
                     onBackClicked = onStartBackClicked,
                     events = settingsWearViewModel.resultSnackbar,
+                )
+            }
+            composable(SettingsWearMainView.DASHBOARD_TILES) {
+                LaunchedEffect(Unit) {
+                    settingsWearViewModel.requestWearConfigFromWatch()
+                    settingsWearViewModel.syncWearDashboardDataToWatch()
+                }
+                SettingsWearDashboardTileList(
+                    dashboardTiles = settingsWearViewModel.dashboardTiles,
+                    wearDashboards = settingsWearViewModel.wearDashboards,
+                    onDashboardTileClicked = { tileId ->
+                        navController.navigate(SettingsWearMainView.DASHBOARD_TILE.format(tileId))
+                    },
+                    onBackClicked = { navController.navigateUp() },
+                )
+            }
+            composable(
+                route = SettingsWearMainView.DASHBOARD_TILE.format("{tileId}"),
+                arguments = listOf(navArgument("tileId") { type = NavType.IntType }),
+            ) { backStackEntry ->
+                val tileId = backStackEntry.arguments?.getInt("tileId") ?: return@composable
+                val tileIndex = settingsWearViewModel.dashboardTiles.keys.sorted().indexOf(tileId) + 1
+                SettingsWearDashboardTileView(
+                    tileIndex = tileIndex.coerceAtLeast(1),
+                    assignedDashboardId = settingsWearViewModel.dashboardTiles[tileId].orEmpty(),
+                    wearDashboards = settingsWearViewModel.wearDashboards,
+                    onDashboardSelected = { dashboardId ->
+                        settingsWearViewModel.setDashboardTileAssignment(tileId, dashboardId)
+                    },
+                    onBackClicked = { navController.navigateUp() },
                 )
             }
             composable(SettingsWearMainView.DASHBOARDS) {

@@ -32,6 +32,9 @@ interface WearDashboardRepository {
     /** Assigns [dashboardId] to the Wear Tile instance identified by [tileId]. */
     suspend fun setTileDashboard(tileId: Int, dashboardId: String)
 
+    /** Replaces all tile-to-dashboard mappings with [mapping]. */
+    suspend fun setAllTileDashboardMapping(mapping: Map<Int, String>)
+
     /** Removes the dashboard assignment for [tileId], if present. */
     suspend fun removeTileDashboard(tileId: Int)
 

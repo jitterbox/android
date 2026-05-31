@@ -95,6 +95,11 @@ class SettingsWearActivity :
         }
     }
 
+    override fun onDestroy() {
+        capabilityClient?.removeListener(this, CAPABILITY_WEAR_APP)
+        super.onDestroy()
+    }
+
     override fun onPause() {
         super.onPause()
         capabilityClient?.removeListener(this, CAPABILITY_WEAR_APP)

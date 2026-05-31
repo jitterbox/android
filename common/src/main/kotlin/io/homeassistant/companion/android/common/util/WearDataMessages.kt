@@ -22,8 +22,10 @@ object WearDataMessages {
     const val CONFIG_FAVORITES = "favorites"
     const val CONFIG_TEMPLATE_TILES = "templateTiles"
     const val CONFIG_WEAR_DASHBOARDS = "wearDashboards"
+    const val CONFIG_WEAR_DASHBOARD_TILES = "wearDashboardTiles"
 
     const val PATH_UPDATE_WEAR_DASHBOARDS = "/updateWearDashboards"
+    const val PATH_UPDATE_WEAR_DASHBOARD_TILES = "/updateWearDashboardTiles"
 
     const val LOGIN_RESULT_EXCEPTION = "exception"
 

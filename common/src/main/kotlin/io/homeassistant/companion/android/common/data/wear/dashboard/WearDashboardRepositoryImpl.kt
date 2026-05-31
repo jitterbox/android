@@ -53,21 +53,33 @@ internal class WearDashboardRepositoryImpl @Inject constructor(
         writeTileMapping(mapping)
     }
 
+    override suspend fun setAllTileDashboardMapping(mapping: Map<Int, String>) {
+        writeTileMapping(mapping)
+    }
+
     override suspend fun removeTileDashboard(tileId: Int) {
         removeDashboardTileAssignment(tileId)
     }
 
     override suspend fun getDashboardTileAssignmentAndSaveTileId(tileId: Int): String? {
-        val mapping = readTileMapping()
-        return if (UNKNOWN_TILE_ID in mapping && tileId !in mapping) {
-            val dashboardId = mapping[UNKNOWN_TILE_ID] ?: return null
-            val updated = mapping.toMutableMap()
-            updated.remove(UNKNOWN_TILE_ID)
-            updated[tileId] = dashboardId
-            writeTileMapping(updated)
-            dashboardId
-        } else {
-            mapping[tileId]
+        val mapping = readTileMapping().toMutableMap()
+        if (UNKNOWN_TILE_ID in mapping && tileId !in mapping) {
+            val dashboardId = mapping[UNKNOWN_TILE_ID]
+            if (dashboardId != null) {
+                mapping.remove(UNKNOWN_TILE_ID)
+                mapping[tileId] = dashboardId
+                writeTileMapping(mapping)
+                return dashboardId
+            }
+        }
+        registerTileIfNeeded(mapping, tileId)
+        return mapping[tileId]?.takeIf { it.isNotEmpty() }
+    }
+
+    private suspend fun registerTileIfNeeded(mapping: MutableMap<Int, String>, tileId: Int) {
+        if (tileId !in mapping) {
+            mapping[tileId] = ""
+            writeTileMapping(mapping)
         }
     }
 

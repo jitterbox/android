@@ -16,11 +16,7 @@ private const val TEMPLATE_ASSET_PATH = "wear_dashboard_templates"
 /**
  * Describes an entity placeholder in a starter dashboard template.
  */
-data class WearDashboardEntitySlot(
-    val slotId: String,
-    @StringRes val labelRes: Int,
-    val placeholderEntityId: String,
-)
+data class WearDashboardEntitySlot(val slotId: String, @StringRes val labelRes: Int, val placeholderEntityId: String)
 
 /**
  * A starter dashboard template loaded from bundled JSON assets.
@@ -34,9 +30,7 @@ data class WearDashboardTemplateDefinition(
 /**
  * Loads bundled Wear Dashboard starter templates and instantiates them with entity assignments.
  */
-class SettingsWearDashboardTemplates @Inject constructor(
-    @ApplicationContext context: Context,
-) {
+class SettingsWearDashboardTemplates @Inject constructor(@ApplicationContext context: Context) {
 
     private val assets: AssetManager = context.assets
 
@@ -139,10 +133,7 @@ class SettingsWearDashboardTemplates @Inject constructor(
      * Instantiates a dashboard config from [templateId], replacing placeholder entity IDs
      * with the values in [entityAssignments] keyed by slot ID.
      */
-    fun instantiateTemplate(
-        templateId: String,
-        entityAssignments: Map<String, String>,
-    ): WearDashboardConfig? {
+    fun instantiateTemplate(templateId: String, entityAssignments: Map<String, String>): WearDashboardConfig? {
         val definition = getTemplateDefinition(templateId) ?: return null
         var json = loadTemplateJson(templateId) ?: return null
         definition.entitySlots.forEach { slot ->
