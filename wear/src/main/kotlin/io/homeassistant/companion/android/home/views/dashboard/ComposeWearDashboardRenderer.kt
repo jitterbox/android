@@ -14,11 +14,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.CircularProgressIndicator
+import androidx.wear.compose.material3.FilledIconButton
+import androidx.wear.compose.material3.Slider
+import androidx.wear.compose.material3.Stepper
+import androidx.wear.compose.material3.SwitchButton
 import androidx.wear.compose.material3.Text
 import com.mikepenz.iconics.compose.Image
 import io.homeassistant.companion.android.common.data.wear.dashboard.WearDashboardRenderer
 import io.homeassistant.companion.android.common.data.wear.dashboard.model.WearDashboardAction
+import io.homeassistant.companion.android.common.data.wear.dashboard.model.WearDashboardBinding
 import io.homeassistant.companion.android.common.data.wear.dashboard.model.WearDashboardCapabilities
 import io.homeassistant.companion.android.common.data.wear.dashboard.model.WearDashboardComponent
 import io.homeassistant.companion.android.common.data.wear.dashboard.model.WearDashboardConfig
@@ -38,9 +44,8 @@ data class WearDashboardComposeContent(val content: @Composable () -> Unit)
  * Renders Wear Dashboard components into a Jetpack Compose tree for the full-screen app.
  */
 @Singleton
-class ComposeWearDashboardRenderer @Inject constructor(
-    private val stateResolver: WearDashboardTileStateResolver,
-) : WearDashboardRenderer<WearDashboardComposeContent> {
+class ComposeWearDashboardRenderer @Inject constructor(private val stateResolver: WearDashboardTileStateResolver) :
+    WearDashboardRenderer<WearDashboardComposeContent> {
 
     override fun render(
         config: WearDashboardConfig,
@@ -104,6 +109,8 @@ class ComposeWearDashboardRenderer @Inject constructor(
                 }
             }
 
+            val enabled = isComponentEnabled(component)
+
             when (component) {
                 is WearDashboardComponent.Text -> {
                     Text(stateResolver.resolveString(component.text, state))
@@ -114,18 +121,29 @@ class ComposeWearDashboardRenderer @Inject constructor(
                 is WearDashboardComponent.Button -> {
                     val label = component.text?.let { stateResolver.resolveString(it, state) }.orEmpty()
                     val iconName = component.icon?.let { stateResolver.resolveString(it, state) }
-                    androidx.wear.compose.material3.Button(
-                        onClick = { component.tapAction?.let(onAction) },
-                        label = { Text(label.ifEmpty { iconName.orEmpty() }) },
-                    )
+                    if (iconName != null && label.isBlank()) {
+                        FilledIconButton(
+                            onClick = actionHandler(component.tapAction, enabled),
+                            enabled = enabled,
+                        ) {
+                            DashboardIcon(iconName)
+                        }
+                    } else {
+                        Button(
+                            onClick = actionHandler(component.tapAction, enabled),
+                            enabled = enabled,
+                            label = { Text(label.ifEmpty { iconName.orEmpty() }) },
+                        )
+                    }
                 }
                 is WearDashboardComponent.StatusChip -> {
                     val stateText = stateResolver.resolveString(component.state, state)
                     val labelText = component.label?.let { stateResolver.resolveString(it, state) }
                     val chipText = listOfNotNull(labelText?.takeIf { it.isNotBlank() }, stateText)
                         .joinToString(": ")
-                    androidx.wear.compose.material3.Button(
-                        onClick = { component.tapAction?.let(onAction) },
+                    Button(
+                        onClick = actionHandler(component.tapAction, enabled),
+                        enabled = enabled,
                         label = { Text(chipText) },
                     )
                 }
@@ -168,6 +186,122 @@ class ComposeWearDashboardRenderer @Inject constructor(
                     }
                     branch?.let { RenderComponent(it, depth + 1) }
                 }
+                is WearDashboardComponent.Card -> {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        component.title?.let { titleBinding ->
+                            Text(
+                                stateResolver.resolveString(titleBinding, state),
+                                modifier = Modifier.padding(bottom = 4.dp),
+                            )
+                        }
+                        component.content?.let { RenderComponent(it, depth + 1) }
+                    }
+                }
+                is WearDashboardComponent.Chip -> {
+                    val label = stateResolver.resolveString(component.label, state)
+                    Button(
+                        onClick = actionHandler(component.tapAction, enabled),
+                        enabled = enabled,
+                        label = { Text(label) },
+                    )
+                }
+                is WearDashboardComponent.ToggleChip -> {
+                    val label = stateResolver.resolveString(component.label, state)
+                    val checked = stateResolver.isTruthy(
+                        stateResolver.resolveString(component.checked, state),
+                    )
+                    // holdAction is tap-only on Compose; long-press is not exposed by SwitchButton.
+                    SwitchButton(
+                        checked = checked,
+                        onCheckedChange = { if (enabled) component.tapAction?.let(onAction) },
+                        label = { Text(label) },
+                        enabled = enabled,
+                    )
+                }
+                is WearDashboardComponent.Slider -> {
+                    val rawValue = stateResolver.resolveString(component.value, state)
+                    val numericValue = stateResolver.parseInt(rawValue, component.min)
+                    val range = (component.max - component.min).coerceAtLeast(1)
+                    val sliderValue = ((numericValue - component.min).toFloat() / range).coerceIn(0f, 1f)
+                    val steps = (range / component.step.coerceAtLeast(1)).coerceAtLeast(0)
+                    Slider(
+                        value = sliderValue,
+                        onValueChange = { if (enabled) component.tapAction?.let(onAction) },
+                        steps = steps,
+                        enabled = enabled,
+                    )
+                }
+                is WearDashboardComponent.Stepper -> {
+                    val rawValue = stateResolver.resolveString(component.value, state)
+                    val numericValue = stateResolver.parseInt(rawValue, component.min)
+                    val stepCount = ((component.max - component.min) / component.step).coerceAtLeast(1)
+                    Stepper(
+                        value = numericValue.toFloat(),
+                        onValueChange = { if (enabled) component.tapAction?.let(onAction) },
+                        steps = stepCount,
+                        enabled = enabled,
+                        decreaseIcon = { Text("-") },
+                        increaseIcon = { Text("+") },
+                    ) {
+                        Text(numericValue.toString())
+                    }
+                }
+                is WearDashboardComponent.Picker -> {
+                    val valueText = stateResolver.resolveString(component.value, state)
+                    Button(
+                        onClick = actionHandler(component.tapAction, enabled),
+                        enabled = enabled,
+                        label = { Text(valueText) },
+                    )
+                }
+                is WearDashboardComponent.PageIndicator -> {
+                    val selected = stateResolver.parseInt(
+                        stateResolver.resolveString(component.selectedPage, state),
+                        default = 0,
+                    )
+                    val pageText =
+                        "${selected.coerceIn(0, component.pageCount - 1) + 1}/${component.pageCount}"
+                    Text(pageText)
+                }
+                is WearDashboardComponent.EdgeButton -> {
+                    val label = stateResolver.resolveString(component.label, state)
+                    Button(
+                        onClick = actionHandler(component.tapAction, enabled),
+                        enabled = enabled,
+                        label = { Text(label) },
+                    )
+                }
+                is WearDashboardComponent.Expandable -> {
+                    RenderComponent(component.header, depth + 1)
+                }
+                is WearDashboardComponent.SwipeReveal -> {
+                    RenderComponent(component.primary, depth + 1)
+                }
+                is WearDashboardComponent.AutoPage -> {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        WearDashboardLayoutRules
+                            .limitChildren(component.slots, capabilities.maxChildrenPerContainer)
+                            .forEach { slot ->
+                                val label = stateResolver.resolveString(
+                                    WearDashboardBinding.EntityState(entityId = slot.entityId),
+                                    state,
+                                )
+                                if (label.isNotBlank()) {
+                                    Button(
+                                        onClick = {},
+                                        enabled = enabled,
+                                        label = { Text(label) },
+                                    )
+                                }
+                            }
+                    }
+                }
             }
         }
 
@@ -178,6 +312,17 @@ class ComposeWearDashboardRenderer @Inject constructor(
                 .forEach { child ->
                     RenderComponent(child, depth + 1)
                 }
+        }
+
+        private fun isComponentEnabled(component: WearDashboardComponent): Boolean {
+            val binding = component.enabled ?: return true
+            return WearDashboardLayoutRules.isEnabled(stateResolver.resolveString(binding, state))
+        }
+
+        private fun actionHandler(action: WearDashboardAction?, enabled: Boolean): () -> Unit = {
+            if (enabled) {
+                action?.let(onAction)
+            }
         }
     }
 }

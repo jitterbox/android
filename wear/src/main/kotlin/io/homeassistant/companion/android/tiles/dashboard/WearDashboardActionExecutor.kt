@@ -9,7 +9,6 @@ import io.homeassistant.companion.android.common.data.servers.ServerManager
 import io.homeassistant.companion.android.common.data.wear.dashboard.model.WearDashboardAction
 import io.homeassistant.companion.android.home.HomeActivity
 import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -20,7 +19,6 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
-import timber.log.Timber
 
 /**
  * Executes Wear Dashboard actions triggered from tiles.
@@ -43,6 +41,13 @@ class WearDashboardActionExecutor @Inject constructor(
                 context,
                 WearDashboardAction.OpenFullDashboard(
                     dashboardId = action.dashboardId,
+                    pageId = action.pageId,
+                ),
+            )
+            is WearDashboardAction.OpenOverlay -> openFullDashboard(
+                context,
+                WearDashboardAction.OpenFullDashboard(
+                    dashboardId = action.dashboardId ?: return,
                     pageId = action.pageId,
                 ),
             )

@@ -74,10 +74,18 @@ class WearDashboardViewModel @Inject constructor(
             updateCoordinator.startTracking(dashboardId)
             stateCache.observeState(dashboardId).collect { resolved ->
                 val state = resolved ?: WearDashboardResolvedState()
+                val configuration = application.resources.configuration
+                val screenWidthDp = configuration.screenWidthDp
+                val screenHeightDp = configuration.screenHeightDp
+                val screenShape = if (screenWidthDp == screenHeightDp) {
+                    ScreenShape.Round
+                } else {
+                    ScreenShape.Square
+                }
                 val capabilities = WearDashboardCapabilities.fromDeviceParameters(
-                    screenWidthDp = 200,
-                    screenHeightDp = 200,
-                    screenShape = ScreenShape.Round,
+                    screenWidthDp = screenWidthDp,
+                    screenHeightDp = screenHeightDp,
+                    screenShape = screenShape,
                     sdkInt = Build.VERSION.SDK_INT,
                 )
                 val content = pageId?.let { currentPage ->
@@ -109,6 +117,19 @@ class WearDashboardViewModel @Inject constructor(
         viewModelScope.launch {
             when (action) {
                 is WearDashboardAction.Navigate -> {
+                    val config = _uiState.value.config ?: return@launch
+                    val capabilities = _uiState.value.capabilities
+                    val state = _uiState.value.resolvedState
+                    val content = composeRenderer.renderInteractive(
+                        config = config,
+                        pageId = action.pageId,
+                        state = state,
+                        capabilities = capabilities,
+                        onAction = { nested -> onDashboardAction(context, nested) },
+                    )
+                    _uiState.update { it.copy(pageId = action.pageId, composeContent = content) }
+                }
+                is WearDashboardAction.OpenOverlay -> {
                     val config = _uiState.value.config ?: return@launch
                     val capabilities = _uiState.value.capabilities
                     val state = _uiState.value.resolvedState
