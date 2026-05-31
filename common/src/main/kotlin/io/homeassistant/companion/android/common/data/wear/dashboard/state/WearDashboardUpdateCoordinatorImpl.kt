@@ -9,7 +9,7 @@ import io.homeassistant.companion.android.common.data.wear.dashboard.model.WearD
 import io.homeassistant.companion.android.common.data.wear.dashboard.model.WearDashboardConfig
 import javax.inject.Inject
 import kotlin.time.Clock
-import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
@@ -42,7 +42,7 @@ internal class WearDashboardUpdateCoordinatorImpl @Inject constructor(
     private val templateValues = mutableMapOf<String, MutableMap<String, String?>>()
     private val stateMutex = Mutex()
     private val lastTileUpdateRequest = mutableMapOf<String, Instant>()
-    private val tileUpdateThrottle = 2.seconds
+    private val tileUpdateThrottle = 500.milliseconds
 
     private val _tileUpdateRequests = MutableSharedFlow<String>(extraBufferCapacity = 16)
     override val tileUpdateRequests = _tileUpdateRequests.asSharedFlow()
@@ -172,11 +172,7 @@ internal class WearDashboardUpdateCoordinatorImpl @Inject constructor(
         }
     }
 
-    private suspend fun updateEntityState(
-        dashboardId: String,
-        config: WearDashboardConfig,
-        entity: Entity,
-    ) {
+    private suspend fun updateEntityState(dashboardId: String, config: WearDashboardConfig, entity: Entity) {
         stateMutex.withLock {
             entityStates.getOrPut(dashboardId) { mutableMapOf() }[entity.entityId] = entity
         }
@@ -307,6 +303,14 @@ internal class WearDashboardUpdateCoordinatorImpl @Inject constructor(
                         entity.attributes[attribute]?.toString()
                     } ?: entity.state
                     resolveRawValue(raw)
+                }
+            }
+            is WearDashboardBinding.EntityRef -> {
+                val entity = entities[binding.entityId]
+                if (entity == null) {
+                    ResolvedComponentValue.Unknown(null)
+                } else {
+                    resolveRawValue(entity.state)
                 }
             }
             is WearDashboardBinding.Template -> {
