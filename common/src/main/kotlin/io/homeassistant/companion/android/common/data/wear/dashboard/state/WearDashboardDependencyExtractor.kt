@@ -10,10 +10,7 @@ import kotlinx.serialization.json.JsonPrimitive
 /**
  * A binding reference discovered while walking a dashboard component tree.
  */
-data class WearDashboardBindingDependency(
-    val path: String,
-    val binding: WearDashboardBinding,
-)
+data class WearDashboardBindingDependency(val path: String, val binding: WearDashboardBinding)
 
 /**
  * Dependencies required to resolve runtime state for a dashboard configuration.
@@ -62,6 +59,7 @@ object WearDashboardDependencyExtractor {
         bindings: MutableList<WearDashboardBindingDependency>,
     ) {
         collectBinding(component.visible, "$componentPath.visible", entityIds, templates, bindings)
+        collectBinding(component.enabled, "$componentPath.enabled", entityIds, templates, bindings)
         collectActionDependencies(component.tapAction, entityIds)
         collectActionDependencies(component.holdAction, entityIds)
 
@@ -155,6 +153,105 @@ object WearDashboardDependencyExtractor {
                     )
                 }
             }
+
+            is WearDashboardComponent.Card -> {
+                component.title?.let {
+                    collectBinding(it, "$componentPath.title", entityIds, templates, bindings)
+                }
+                component.content?.let { content ->
+                    collectComponentDependencies(
+                        component = content,
+                        componentPath = childPath(componentPath, content, 0),
+                        entityIds = entityIds,
+                        templates = templates,
+                        bindings = bindings,
+                    )
+                }
+            }
+
+            is WearDashboardComponent.Chip -> {
+                collectBinding(component.label, "$componentPath.label", entityIds, templates, bindings)
+                component.icon?.let {
+                    collectBinding(it, "$componentPath.icon", entityIds, templates, bindings)
+                }
+                component.secondaryLabel?.let {
+                    collectBinding(it, "$componentPath.secondaryLabel", entityIds, templates, bindings)
+                }
+            }
+
+            is WearDashboardComponent.ToggleChip -> {
+                collectBinding(component.label, "$componentPath.label", entityIds, templates, bindings)
+                collectBinding(component.checked, "$componentPath.checked", entityIds, templates, bindings)
+                component.icon?.let {
+                    collectBinding(it, "$componentPath.icon", entityIds, templates, bindings)
+                }
+            }
+
+            is WearDashboardComponent.Slider -> {
+                collectBinding(component.value, "$componentPath.value", entityIds, templates, bindings)
+                component.entityId?.let { entityIds += it }
+            }
+
+            is WearDashboardComponent.Stepper -> {
+                collectBinding(component.value, "$componentPath.value", entityIds, templates, bindings)
+                component.entityId?.let { entityIds += it }
+            }
+
+            is WearDashboardComponent.Picker -> {
+                collectBinding(component.value, "$componentPath.value", entityIds, templates, bindings)
+                component.entityId?.let { entityIds += it }
+                component.options.forEachIndexed { index, option ->
+                    collectBinding(option.label, "$componentPath.options[$index]", entityIds, templates, bindings)
+                }
+            }
+
+            is WearDashboardComponent.PageIndicator -> {
+                collectBinding(component.selectedPage, "$componentPath.selectedPage", entityIds, templates, bindings)
+            }
+
+            is WearDashboardComponent.EdgeButton -> {
+                collectBinding(component.label, "$componentPath.label", entityIds, templates, bindings)
+                component.icon?.let {
+                    collectBinding(it, "$componentPath.icon", entityIds, templates, bindings)
+                }
+            }
+
+            is WearDashboardComponent.Expandable -> {
+                collectComponentDependencies(
+                    component = component.header,
+                    componentPath = childPath(componentPath, component.header, 0),
+                    entityIds = entityIds,
+                    templates = templates,
+                    bindings = bindings,
+                )
+                collectComponentDependencies(
+                    component = component.expanded,
+                    componentPath = childPath(componentPath, component.expanded, 1),
+                    entityIds = entityIds,
+                    templates = templates,
+                    bindings = bindings,
+                )
+            }
+
+            is WearDashboardComponent.SwipeReveal -> {
+                collectComponentDependencies(
+                    component = component.primary,
+                    componentPath = childPath(componentPath, component.primary, 0),
+                    entityIds = entityIds,
+                    templates = templates,
+                    bindings = bindings,
+                )
+                component.revealedLabel?.let {
+                    collectBinding(it, "$componentPath.revealedLabel", entityIds, templates, bindings)
+                }
+                collectActionDependencies(component.revealAction, entityIds)
+            }
+
+            is WearDashboardComponent.AutoPage -> {
+                component.slots.forEach { slot ->
+                    entityIds += slot.entityId
+                }
+            }
         }
     }
 
@@ -173,6 +270,7 @@ object WearDashboardDependencyExtractor {
         bindings += WearDashboardBindingDependency(path = path, binding = binding)
         when (binding) {
             is WearDashboardBinding.EntityState -> entityIds += binding.entityId
+            is WearDashboardBinding.EntityRef -> entityIds += binding.entityId
             is WearDashboardBinding.Template -> templates += binding.template
             is WearDashboardBinding.Constant -> Unit
         }
@@ -189,6 +287,7 @@ object WearDashboardDependencyExtractor {
             is WearDashboardAction.Navigate,
             is WearDashboardAction.Refresh,
             is WearDashboardAction.OpenFullDashboard,
+            is WearDashboardAction.OpenOverlay,
             null,
             -> Unit
         }

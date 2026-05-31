@@ -19,6 +19,7 @@ object WearDashboardBindingKey {
                 append(attribute)
             }
         }
+        is WearDashboardBinding.EntityRef -> "entity_ref:${binding.entityId}"
         is WearDashboardBinding.Template -> "template:${binding.template}"
     }
 }

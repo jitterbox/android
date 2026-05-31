@@ -32,6 +32,10 @@ data class WearDashboardCapabilities(
     val supportsDynamicExpressions: Boolean,
     val supportsScrollableLayout: Boolean,
     val supportsOngoingActivity: Boolean,
+    val supportsEdgeButton: Boolean,
+    val supportsOverlayNavigation: Boolean,
+    val maxInteractiveControls: Int,
+    val supportsSwipeToReveal: Boolean,
 ) {
     companion object {
         private const val SMALL_SCREEN_MAX_DP = 180
@@ -41,6 +45,9 @@ data class WearDashboardCapabilities(
         private const val DEFAULT_MAX_DYNAMIC_EXPRESSIONS = 4
         private const val DYNAMIC_EXPRESSIONS_MIN_SDK = 34
         private const val ONGOING_ACTIVITY_MIN_SDK = 30
+        private const val EDGE_BUTTON_MIN_SDK = 34
+        private const val TILE_MAX_INTERACTIVE_CONTROLS = 3
+        private const val APP_MAX_INTERACTIVE_CONTROLS = 32
 
         /**
          * Derives capabilities from device display parameters.
@@ -50,6 +57,7 @@ data class WearDashboardCapabilities(
             screenHeightDp: Int,
             screenShape: ScreenShape,
             sdkInt: Int,
+            forTile: Boolean = false,
         ): WearDashboardCapabilities {
             val sizeReferenceDp = when (screenShape) {
                 ScreenShape.Round -> minOf(screenWidthDp, screenHeightDp)
@@ -65,8 +73,16 @@ data class WearDashboardCapabilities(
                 maxChildrenPerContainer = DEFAULT_MAX_CHILDREN_PER_CONTAINER,
                 maxDynamicExpressions = DEFAULT_MAX_DYNAMIC_EXPRESSIONS,
                 supportsDynamicExpressions = sdkInt >= DYNAMIC_EXPRESSIONS_MIN_SDK,
-                supportsScrollableLayout = true,
+                supportsScrollableLayout = !forTile,
                 supportsOngoingActivity = sdkInt >= ONGOING_ACTIVITY_MIN_SDK,
+                supportsEdgeButton = sdkInt >= EDGE_BUTTON_MIN_SDK && !forTile,
+                supportsOverlayNavigation = !forTile,
+                maxInteractiveControls = if (forTile) {
+                    TILE_MAX_INTERACTIVE_CONTROLS
+                } else {
+                    APP_MAX_INTERACTIVE_CONTROLS
+                },
+                supportsSwipeToReveal = !forTile,
             )
         }
 
@@ -85,6 +101,24 @@ data class WearDashboardCapabilities(
             supportsDynamicExpressions = true,
             supportsScrollableLayout = true,
             supportsOngoingActivity = true,
+            supportsEdgeButton = true,
+            supportsOverlayNavigation = true,
+            maxInteractiveControls = APP_MAX_INTERACTIVE_CONTROLS,
+            supportsSwipeToReveal = true,
+        )
+
+        /** Capabilities tuned for tile rendering on a round watch face. */
+        fun forTile(
+            screenWidthDp: Int,
+            screenHeightDp: Int,
+            screenShape: ScreenShape,
+            sdkInt: Int,
+        ): WearDashboardCapabilities = fromDeviceParameters(
+            screenWidthDp = screenWidthDp,
+            screenHeightDp = screenHeightDp,
+            screenShape = screenShape,
+            sdkInt = sdkInt,
+            forTile = true,
         )
 
         private fun sizeBucketFor(sizeReferenceDp: Int): ScreenSizeBucket = when {

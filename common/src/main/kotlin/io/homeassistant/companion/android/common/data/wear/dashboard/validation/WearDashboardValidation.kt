@@ -27,7 +27,7 @@ data class ValidationError(val path: String, val message: String)
 /**
  * Result of validating a [WearDashboardConfig].
  */
-data class ValidationResult(val errors: List<ValidationError>) {
+data class ValidationResult(val errors: List<ValidationError>, val warnings: List<ValidationIssue> = emptyList()) {
     /** Whether the configuration passed all validation checks. */
     val isValid: Boolean get() = errors.isEmpty()
 }
@@ -116,6 +116,7 @@ private fun validateComponent(
     }
 
     component.visible?.let { validateBinding(it, "$path.visible", errors) }
+    component.enabled?.let { validateBinding(it, "$path.enabled", errors) }
     component.tapAction?.let { validateAction(it, "$path.tapAction", errors) }
     component.holdAction?.let { validateAction(it, "$path.holdAction", errors) }
 
@@ -147,6 +148,80 @@ private fun validateComponent(
             validateComponent(component.then, "$path.then", depth + 1, errors)
             component.elseComponent?.let { validateComponent(it, "$path.else", depth + 1, errors) }
         }
+        is WearDashboardComponent.Card -> {
+            component.title?.let { validateBinding(it, "$path.title", errors) }
+            component.content?.let { validateComponent(it, "$path.content", depth + 1, errors) }
+        }
+        is WearDashboardComponent.Chip -> {
+            validateBinding(component.label, "$path.label", errors)
+            component.icon?.let { validateBinding(it, "$path.icon", errors) }
+            component.secondaryLabel?.let { validateBinding(it, "$path.secondaryLabel", errors) }
+        }
+        is WearDashboardComponent.ToggleChip -> {
+            validateBinding(component.label, "$path.label", errors)
+            validateBinding(component.checked, "$path.checked", errors)
+            component.icon?.let { validateBinding(it, "$path.icon", errors) }
+        }
+        is WearDashboardComponent.Slider -> {
+            validateBinding(component.value, "$path.value", errors)
+            if (component.min >= component.max) {
+                errors += ValidationError(path, "Slider min must be less than max")
+            }
+            if (component.step <= 0) {
+                errors += ValidationError("$path.step", "Slider step must be positive")
+            }
+            component.entityId?.let { validateEntityId(it, "$path.entityId", errors) }
+        }
+        is WearDashboardComponent.Stepper -> {
+            validateBinding(component.value, "$path.value", errors)
+            if (component.min >= component.max) {
+                errors += ValidationError(path, "Stepper min must be less than max")
+            }
+            if (component.step <= 0) {
+                errors += ValidationError("$path.step", "Stepper step must be positive")
+            }
+            component.entityId?.let { validateEntityId(it, "$path.entityId", errors) }
+        }
+        is WearDashboardComponent.Picker -> {
+            validateBinding(component.value, "$path.value", errors)
+            if (component.options.isEmpty() && component.entityId == null) {
+                errors += ValidationError(path, "Picker requires options or entityId")
+            }
+            component.options.forEachIndexed { index, option ->
+                validateBinding(option.label, "$path.options[$index].label", errors)
+            }
+            component.entityId?.let { validateEntityId(it, "$path.entityId", errors) }
+        }
+        is WearDashboardComponent.PageIndicator -> {
+            if (component.pageCount <= 0) {
+                errors += ValidationError("$path.pageCount", "Page count must be positive")
+            }
+            validateBinding(component.selectedPage, "$path.selectedPage", errors)
+        }
+        is WearDashboardComponent.EdgeButton -> {
+            validateBinding(component.label, "$path.label", errors)
+            component.icon?.let { validateBinding(it, "$path.icon", errors) }
+        }
+        is WearDashboardComponent.Expandable -> {
+            validateComponent(component.header, "$path.header", depth + 1, errors)
+            validateComponent(component.expanded, "$path.expanded", depth + 1, errors)
+        }
+        is WearDashboardComponent.SwipeReveal -> {
+            validateComponent(component.primary, "$path.primary", depth + 1, errors)
+            validateAction(component.revealAction, "$path.revealAction", errors)
+            component.revealedLabel?.let { validateBinding(it, "$path.revealedLabel", errors) }
+        }
+        is WearDashboardComponent.AutoPage -> {
+            if (component.slots.isEmpty()) {
+                errors += ValidationError(path, "Auto page requires at least one slot")
+            }
+            component.slots.forEachIndexed { index, slot ->
+                if (slot.id.isBlank()) {
+                    errors += ValidationError("$path.slots[$index].id", "Slot id must not be blank")
+                }
+                validateEntityId(slot.entityId, "$path.slots[$index].entityId", errors)
+            }
+        }
     }
 }
 
@@ -170,6 +245,7 @@ private fun validateContainerChildren(
 private fun validateBinding(binding: WearDashboardBinding, path: String, errors: MutableList<ValidationError>) {
     when (binding) {
         is WearDashboardBinding.EntityState -> validateEntityId(binding.entityId, path, errors)
+        is WearDashboardBinding.EntityRef -> validateEntityId(binding.entityId, path, errors)
         is WearDashboardBinding.Template -> {
             if (binding.template.isBlank()) {
                 errors += ValidationError(path, "Template must not be blank")
@@ -197,6 +273,11 @@ private fun validateAction(action: WearDashboardAction, path: String, errors: Mu
         is WearDashboardAction.OpenFullDashboard -> {
             if (action.dashboardId.isBlank()) {
                 errors += ValidationError("$path.dashboardId", "Dashboard id must not be blank")
+            }
+        }
+        is WearDashboardAction.OpenOverlay -> {
+            if (action.pageId.isBlank()) {
+                errors += ValidationError("$path.pageId", "Overlay page id must not be blank")
             }
         }
         is WearDashboardAction.Refresh -> Unit

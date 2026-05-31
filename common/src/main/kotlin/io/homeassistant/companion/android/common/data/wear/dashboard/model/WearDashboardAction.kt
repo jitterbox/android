@@ -39,4 +39,9 @@ sealed interface WearDashboardAction {
     @Serializable
     @SerialName("open_full_dashboard")
     data class OpenFullDashboard(val dashboardId: String, val pageId: String? = null) : WearDashboardAction
+
+    /** Opens an overlay page such as a stepper, picker, or confirmation dialog. */
+    @Serializable
+    @SerialName("open_overlay")
+    data class OpenOverlay(val pageId: String, val dashboardId: String? = null) : WearDashboardAction
 }

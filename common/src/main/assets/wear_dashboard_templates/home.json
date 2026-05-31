@@ -15,11 +15,15 @@
         "id": "root",
         "children": [
           {
-            "type": "text",
+            "type": "chip",
             "id": "temperature",
-            "text": {
+            "label": {
               "type": "template",
               "template": "{{ states('sensor.wear_template_home_temperature') }}°"
+            },
+            "presentation": {
+              "chipVariant": "Compact",
+              "emphasis": "Primary"
             }
           },
           {
@@ -32,12 +36,15 @@
             "label": {
               "type": "constant",
               "value": "Home"
+            },
+            "presentation": {
+              "chipVariant": "Compact"
             }
           },
           {
-            "type": "button",
+            "type": "toggle_chip",
             "id": "living_room",
-            "text": {
+            "label": {
               "type": "constant",
               "value": "Living room"
             },
@@ -45,9 +52,17 @@
               "type": "constant",
               "value": "mdi:lightbulb"
             },
+            "checked": {
+              "type": "entity_state",
+              "entityId": "light.wear_template_home_living_room"
+            },
             "tapAction": {
               "type": "toggle_entity",
               "entityId": "light.wear_template_home_living_room"
+            },
+            "presentation": {
+              "buttonVariant": "Icon",
+              "emphasis": "Primary"
             }
           }
         ]

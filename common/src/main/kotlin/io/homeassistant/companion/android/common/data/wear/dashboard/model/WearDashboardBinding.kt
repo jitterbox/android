@@ -23,5 +23,18 @@ sealed interface WearDashboardBinding {
     /** A Home Assistant Jinja template evaluated at runtime. */
     @Serializable
     @SerialName("template")
-    data class Template(val template: String) : WearDashboardBinding
+    data class Template(val template: String, val refresh: WearDashboardBindingRefresh? = null) : WearDashboardBinding
+
+    /**
+     * References a Home Assistant entity for automatic control profiling and presentation mapping.
+     */
+    @Serializable
+    @SerialName("entity_ref")
+    data class EntityRef(val entityId: String, val refresh: WearDashboardBindingRefresh? = null) : WearDashboardBinding
 }
+
+/**
+ * Optional refresh override for a single binding, layered on top of dashboard policy.
+ */
+@Serializable
+data class WearDashboardBindingRefresh(val intervalSeconds: Int? = null)
