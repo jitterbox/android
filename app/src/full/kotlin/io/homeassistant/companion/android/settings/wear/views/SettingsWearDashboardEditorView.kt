@@ -30,7 +30,6 @@ import androidx.compose.ui.unit.dp
 import io.homeassistant.companion.android.common.R as commonR
 import io.homeassistant.companion.android.common.compose.theme.HATheme
 import io.homeassistant.companion.android.common.data.integration.Entity
-import io.homeassistant.companion.android.common.data.wear.dashboard.model.WearDashboardConfig
 import io.homeassistant.companion.android.common.data.wear.dashboard.validation.ValidationResult
 import io.homeassistant.companion.android.settings.wear.SettingsWearDashboardTemplates
 import io.homeassistant.companion.android.settings.wear.SettingsWearViewModel
@@ -238,15 +237,18 @@ fun SettingsWearDashboardEditorView(
 }
 
 @Composable
-private fun ValidationSummary(
-    validationResult: ValidationResult?,
-    modifier: Modifier = Modifier,
-) {
+private fun ValidationSummary(validationResult: ValidationResult?, modifier: Modifier = Modifier) {
     validationResult ?: return
-    val message = if (validationResult.isValid) {
-        stringResource(commonR.string.wear_dashboard_validation_valid)
-    } else {
-        validationResult.errors.joinToString("\n") { "${it.path}: ${it.message}" }
+    val message = buildString {
+        if (validationResult.isValid) {
+            append(stringResource(commonR.string.wear_dashboard_validation_valid))
+        } else {
+            append(validationResult.errors.joinToString("\n") { "${it.path}: ${it.message}" })
+        }
+        if (validationResult.warnings.isNotEmpty()) {
+            if (isNotEmpty()) append("\n\n")
+            append(validationResult.warnings.joinToString("\n") { "${it.path}: ${it.message}" })
+        }
     }
     Text(
         text = message,

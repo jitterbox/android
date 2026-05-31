@@ -25,6 +25,7 @@ import io.homeassistant.companion.android.common.data.wear.dashboard.WearDashboa
 import io.homeassistant.companion.android.common.data.wear.dashboard.model.WearDashboardConfig
 import io.homeassistant.companion.android.common.data.wear.dashboard.model.wearDashboardJson
 import io.homeassistant.companion.android.common.data.wear.dashboard.state.WearDashboardUpdateCoordinator
+import io.homeassistant.companion.android.common.data.wear.dashboard.validation.validate
 import io.homeassistant.companion.android.common.util.AppVersionProvider
 import io.homeassistant.companion.android.common.util.MessagingTokenProvider
 import io.homeassistant.companion.android.common.util.WearDataMessages
@@ -143,6 +144,12 @@ class PhoneSettingsListener :
                 WearDataMessages.CONFIG_TEMPLATE_TILES,
                 kotlinJsonMapper.encodeToString(wearPrefsRepository.getAllTemplateTiles()),
             )
+            dataMap.putString(
+                WearDataMessages.CONFIG_WEAR_DASHBOARD_TILES,
+                wearDashboardJson.encodeToString(
+                    dashboardRepository.getTileDashboardMapping().mapKeys { it.key.toString() },
+                ),
+            )
             setUrgent()
             asPutDataRequest()
         }
@@ -177,6 +184,10 @@ class PhoneSettingsListener :
 
                         WearDataMessages.PATH_UPDATE_WEAR_DASHBOARDS -> {
                             saveWearDashboards(DataMapItem.fromDataItem(item).dataMap)
+                        }
+
+                        WearDataMessages.PATH_UPDATE_WEAR_DASHBOARD_TILES -> {
+                            saveWearDashboardTiles(DataMapItem.fromDataItem(item).dataMap)
                         }
                     }
                 }
@@ -313,11 +324,35 @@ class PhoneSettingsListener :
             ),
         )
 
+        val validatedDashboards = dashboardsFromPhone.mapNotNull { (id, config) ->
+            val result = validate(config)
+            if (result.isValid) {
+                id to config
+            } else {
+                Timber.w("Rejected invalid wear dashboard id=$id errors=${result.errors.size}")
+                dashboardRepository.getDashboard(id)?.let { existing -> id to existing }
+            }
+        }.toMap()
+
         wearDashboardUpdateCoordinator.stopAll()
-        dashboardRepository.setAllDashboards(dashboardsFromPhone)
-        dashboardsFromPhone.keys.forEach { dashboardId ->
+        dashboardRepository.setAllDashboards(validatedDashboards)
+        Timber.d("Saved ${validatedDashboards.size} wear dashboards from phone")
+        validatedDashboards.keys.forEach { dashboardId ->
             wearDashboardUpdateCoordinator.startTracking(dashboardId)
         }
+        updateTiles()
+    }
+
+    private fun saveWearDashboardTiles(dataMap: DataMap) = serviceScope.launch {
+        val tileMappingFromPhone: Map<Int, String> = wearDashboardJson.decodeFromString<Map<String, String>>(
+            dataMap.getString(
+                WearDataMessages.CONFIG_WEAR_DASHBOARD_TILES,
+                "{}",
+            ),
+        ).mapKeys { it.key.toInt() }
+
+        dashboardRepository.setAllTileDashboardMapping(tileMappingFromPhone)
+        Timber.d("Saved wear dashboard tile mapping from phone: $tileMappingFromPhone")
         updateTiles()
     }
 

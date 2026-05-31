@@ -28,6 +28,7 @@ import io.homeassistant.companion.android.common.data.prefs.impl.entities.Templa
 import io.homeassistant.companion.android.common.data.wear.dashboard.model.WearDashboardConfig
 import io.homeassistant.companion.android.common.data.wear.dashboard.model.wearDashboardJson
 import io.homeassistant.companion.android.common.data.wear.dashboard.validation.ValidationResult
+import io.homeassistant.companion.android.common.data.wear.dashboard.validation.WearDashboardValidationEngine
 import io.homeassistant.companion.android.common.data.wear.dashboard.validation.validate
 import io.homeassistant.companion.android.common.util.WearDataMessages
 import io.homeassistant.companion.android.common.util.kotlinJsonMapper
@@ -47,6 +48,7 @@ import timber.log.Timber
 @HiltViewModel
 class SettingsWearViewModel @Inject constructor(
     private val settingsWearRepository: SettingsWearRepository,
+    private val validationEngine: WearDashboardValidationEngine,
     val dashboardTemplates: SettingsWearDashboardTemplates,
     application: Application,
 ) : AndroidViewModel(application),
@@ -127,6 +129,8 @@ class SettingsWearViewModel @Inject constructor(
         private set
     var wearDashboards = mutableStateMapOf<String, WearDashboardConfig>()
         private set
+    var dashboardTiles = mutableStateMapOf<Int, String>()
+        private set
 
     private val _resultSnackbar = MutableSharedFlow<String>()
     val resultSnackbar = _resultSnackbar.asSharedFlow()
@@ -138,6 +142,17 @@ class SettingsWearViewModel @Inject constructor(
             Timber.e(e, "Unable to get wearable data client")
         }
         viewModelScope.launch {
+            requestWearConfigFromWatch()
+        }
+        viewModelScope.launch {
+            loadDashboards()
+        }
+    }
+
+    /** Asks connected watches to publish their current config (including dashboard tile IDs). */
+    fun requestWearConfigFromWatch() {
+        viewModelScope.launch {
+            val application = getApplication<HomeAssistantApplication>()
             try {
                 val capabilityInfo = Wearable.getCapabilityClient(application)
                     .getCapability(CAPABILITY_WEAR_SENDS_CONFIG, CapabilityClient.FILTER_REACHABLE)
@@ -161,9 +176,6 @@ class SettingsWearViewModel @Inject constructor(
                 Timber.e(e, "Failed to send config request to wear")
                 _resultSnackbar.emit(application.getString(commonR.string.failed_watch_connection))
             }
-        }
-        viewModelScope.launch {
-            loadDashboards()
         }
     }
 
@@ -344,7 +356,8 @@ class SettingsWearViewModel @Inject constructor(
     fun saveDashboard(config: WearDashboardConfig) = viewModelScope.launch {
         settingsWearRepository.saveDashboard(config)
         wearDashboards[config.id] = config
-        sendWearDashboards()
+        pushWearDashboardsToWatch()
+        pushWearDashboardTilesToWatch()
     }
 
     /** Removes a dashboard and syncs the updated list to connected watches. */
@@ -355,7 +368,15 @@ class SettingsWearViewModel @Inject constructor(
     }
 
     /** Validates a dashboard configuration without persisting it. */
-    fun validateDashboard(config: WearDashboardConfig): ValidationResult = validate(config)
+    fun validateDashboard(config: WearDashboardConfig): ValidationResult {
+        val structural = validate(config)
+        if (!structural.isValid) return structural
+        return validationEngine.validateSemantic(
+            config = config,
+            entities = entities,
+            online = entities.isNotEmpty(),
+        )
+    }
 
     /** Parses dashboard JSON and returns the config, or `null` when parsing fails. */
     fun parseDashboardJson(json: String): WearDashboardConfig? {
@@ -374,6 +395,10 @@ class SettingsWearViewModel @Inject constructor(
     fun encodeDashboardJson(config: WearDashboardConfig): String = wearDashboardJson.encodeToString(config)
 
     fun sendWearDashboards() = viewModelScope.launch {
+        pushWearDashboardsToWatch()
+    }
+
+    private suspend fun pushWearDashboardsToWatch() {
         val application = getApplication<HomeAssistantApplication>()
         val putDataRequest = PutDataMapRequest.create(WearDataMessages.PATH_UPDATE_WEAR_DASHBOARDS).run {
             dataMap.putLong(WearDataMessages.KEY_UPDATE_TIME, System.nanoTime())
@@ -387,7 +412,7 @@ class SettingsWearViewModel @Inject constructor(
 
         try {
             Wearable.getDataClient(application).putDataItem(putDataRequest).await()
-            Timber.d("Successfully sent wear dashboards to watch")
+            Timber.d("Successfully sent ${wearDashboards.size} wear dashboards to watch")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -447,7 +472,59 @@ class SettingsWearViewModel @Inject constructor(
         )
         setTemplateTiles(templateTilesFromWear)
 
+        val dashboardTilesFromWear: Map<Int, String> = wearDashboardJson.decodeFromString<Map<String, String>>(
+            data.getString(
+                WearDataMessages.CONFIG_WEAR_DASHBOARD_TILES,
+                "{}",
+            ),
+        ).mapKeys { it.key.toInt() }
+        setDashboardTiles(dashboardTilesFromWear)
+
         _hasData.value = true
+    }
+
+    private fun setDashboardTiles(newDashboardTiles: Map<Int, String>) {
+        dashboardTiles.clear()
+        dashboardTiles.putAll(newDashboardTiles)
+    }
+
+    /** Updates the dashboard assigned to [tileId] and syncs configs and mapping to the watch. */
+    fun setDashboardTileAssignment(tileId: Int, dashboardId: String) {
+        dashboardTiles[tileId] = dashboardId
+        syncWearDashboardDataToWatch()
+    }
+
+    /** Pushes dashboard configs and tile assignments to connected watches. */
+    fun syncWearDashboardDataToWatch() = viewModelScope.launch {
+        pushWearDashboardsToWatch()
+        pushWearDashboardTilesToWatch()
+    }
+
+    fun sendWearDashboardTiles() = viewModelScope.launch {
+        pushWearDashboardTilesToWatch()
+    }
+
+    private suspend fun pushWearDashboardTilesToWatch() {
+        val application = getApplication<HomeAssistantApplication>()
+        val putDataRequest = PutDataMapRequest.create(WearDataMessages.PATH_UPDATE_WEAR_DASHBOARD_TILES).run {
+            dataMap.putLong(WearDataMessages.KEY_UPDATE_TIME, System.nanoTime())
+            dataMap.putString(
+                WearDataMessages.CONFIG_WEAR_DASHBOARD_TILES,
+                wearDashboardJson.encodeToString(dashboardTiles.mapKeys { it.key.toString() }),
+            )
+            setUrgent()
+            asPutDataRequest()
+        }
+
+        try {
+            Wearable.getDataClient(application).putDataItem(putDataRequest).await()
+            Timber.d("Successfully sent wear dashboard tile mapping to watch")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.e(e, "Failed to send wear dashboard tiles to watch")
+            _resultSnackbar.emit(application.getString(commonR.string.failure_send_wear_dashboard_tiles))
+        }
     }
 
     private suspend fun updateServer(data: DataMap) {

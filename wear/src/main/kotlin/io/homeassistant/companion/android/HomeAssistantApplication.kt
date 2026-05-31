@@ -40,6 +40,9 @@ open class HomeAssistantApplication : Application() {
     @Inject
     lateinit var wearDashboardTileUpdateWorker: WearDashboardTileUpdateWorker
 
+    @Inject
+    lateinit var wearDashboardBootTracker: io.homeassistant.companion.android.dashboard.WearDashboardBootTracker
+
     override fun onCreate() {
         // We should initialize the logger as early as possible in the lifecycle of the application
         Timber.plant(Timber.DebugTree())
@@ -55,6 +58,8 @@ open class HomeAssistantApplication : Application() {
         Timber.i("Running ${BuildConfig.VERSION_NAME} on SDK $SdkVersion")
 
         configureComposeDiagnosticStackTrace(isDebug = BuildConfig.DEBUG)
+
+        initializeWearDashboardTracking()
 
         ioScope.launch {
             keyStore.load(applicationContext, KeyStoreRepository.ALIAS)
@@ -188,5 +193,10 @@ open class HomeAssistantApplication : Application() {
             screenIntentFilter,
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
+    }
+
+    private fun initializeWearDashboardTracking() {
+        wearDashboardTileUpdateWorker
+        wearDashboardBootTracker
     }
 }
