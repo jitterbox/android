@@ -18,15 +18,11 @@ internal abstract class WearDashboardModule {
 
     @Binds
     @Singleton
-    internal abstract fun bindWearDashboardRepository(
-        impl: WearDashboardRepositoryImpl,
-    ): WearDashboardRepository
+    internal abstract fun bindWearDashboardRepository(impl: WearDashboardRepositoryImpl): WearDashboardRepository
 
     @Binds
     @Singleton
-    internal abstract fun bindWearDashboardStateCache(
-        impl: WearDashboardStateCacheImpl,
-    ): WearDashboardStateCache
+    internal abstract fun bindWearDashboardStateCache(impl: WearDashboardStateCacheImpl): WearDashboardStateCache
 
     @Binds
     @Singleton

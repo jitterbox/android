@@ -19,13 +19,13 @@ import io.homeassistant.companion.android.common.data.integration.IntegrationDom
 import io.homeassistant.companion.android.common.data.integration.IntegrationDomains.CLIMATE_DOMAIN
 import io.homeassistant.companion.android.common.sensors.id
 import io.homeassistant.companion.android.home.MainViewModel
+import io.homeassistant.companion.android.home.views.dashboard.WearDashboardScreen
+import io.homeassistant.companion.android.home.views.dashboard.WearDashboardTileSettingsRoute
 import io.homeassistant.companion.android.theme.WearAppTheme
 import io.homeassistant.companion.android.tiles.CameraTile
 import io.homeassistant.companion.android.tiles.ShortcutsTile
 import io.homeassistant.companion.android.tiles.TemplateTile
 import io.homeassistant.companion.android.tiles.ThermostatTile
-import io.homeassistant.companion.android.home.views.dashboard.WearDashboardScreen
-import io.homeassistant.companion.android.home.views.dashboard.WearDashboardTileSettingsRoute
 import io.homeassistant.companion.android.views.ChooseEntityView
 
 private const val ARG_SCREEN_SENSOR_MANAGER_ID = "sensorManagerId"

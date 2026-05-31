@@ -29,10 +29,7 @@ class WearDashboardDynamicExpressionRenderer @Inject constructor() {
      * Returns an [LayoutElementBuilders.Arc] progress ring using a dynamic sweep angle, or `null`
      * when dynamic expressions are unavailable or the budget is exhausted.
      */
-    fun renderProgressRing(
-        progressFraction: Float,
-        thicknessDp: Float = 4f,
-    ): LayoutElementBuilders.Arc? {
+    fun renderProgressRing(progressFraction: Float, thicknessDp: Float = 4f): LayoutElementBuilders.Arc? {
         val dynamicDegrees = allocateDegrees(progressFraction) ?: return null
         return LayoutElementBuilders.Arc.Builder()
             .addContent(

@@ -31,9 +31,7 @@ private const val LIVE_UPDATES_MIN_SDK = 36
  * [OngoingActivity] for API levels below 36 for backwards compatibility.
  */
 @Singleton
-class WearDashboardOngoingActivityManager @Inject constructor(
-    @ApplicationContext private val context: Context,
-) {
+class WearDashboardOngoingActivityManager @Inject constructor(@ApplicationContext private val context: Context) {
 
     private val activeDashboardIds = mutableSetOf<String>()
 
@@ -100,7 +98,9 @@ class WearDashboardOngoingActivityManager @Inject constructor(
 
         val notificationBuilder = NotificationCompat.Builder(context, ONGOING_NOTIFICATION_CHANNEL)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle(config.title ?: context.getString(io.homeassistant.companion.android.common.R.string.wear_dashboard))
+            .setContentTitle(
+                config.title ?: context.getString(io.homeassistant.companion.android.common.R.string.wear_dashboard),
+            )
             .setOngoing(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setContentIntent(touchIntent)
