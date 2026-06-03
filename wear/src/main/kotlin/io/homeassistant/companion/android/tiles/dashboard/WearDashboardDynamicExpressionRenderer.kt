@@ -31,11 +31,12 @@ class WearDashboardDynamicExpressionRenderer @Inject constructor() {
      */
     fun renderProgressRing(progressFraction: Float, thicknessDp: Float = 4f): LayoutElementBuilders.Arc? {
         val dynamicDegrees = allocateDegrees(progressFraction) ?: return null
+        val sweepDegrees = progressFraction.coerceIn(0f, 1f) * 360f
         return LayoutElementBuilders.Arc.Builder()
             .addContent(
                 LayoutElementBuilders.ArcLine.Builder()
                     .setLength(
-                        DimensionBuilders.DegreesProp.Builder()
+                        DimensionBuilders.DegreesProp.Builder(sweepDegrees)
                             .setDynamicValue(dynamicDegrees)
                             .build(),
                     )

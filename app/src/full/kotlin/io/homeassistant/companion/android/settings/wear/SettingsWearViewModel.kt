@@ -25,6 +25,7 @@ import io.homeassistant.companion.android.common.R as commonR
 import io.homeassistant.companion.android.common.data.integration.Entity
 import io.homeassistant.companion.android.common.data.integration.IntegrationException
 import io.homeassistant.companion.android.common.data.prefs.impl.entities.TemplateTileConfig
+import io.homeassistant.companion.android.common.data.wear.dashboard.WearDashboardTileMappingCompaction
 import io.homeassistant.companion.android.common.data.wear.dashboard.model.WearDashboardConfig
 import io.homeassistant.companion.android.common.data.wear.dashboard.model.wearDashboardJson
 import io.homeassistant.companion.android.common.data.wear.dashboard.validation.ValidationResult
@@ -183,6 +184,8 @@ class SettingsWearViewModel @Inject constructor(
         val dashboards = settingsWearRepository.getAllDashboards()
         wearDashboards.clear()
         wearDashboards.putAll(dashboards)
+        settingsWearRepository.clearTileDashboardMapping()
+        dashboardTiles.clear()
     }
 
     override fun onCleared() {
@@ -357,11 +360,21 @@ class SettingsWearViewModel @Inject constructor(
         settingsWearRepository.saveDashboard(config)
         wearDashboards[config.id] = config
         pushWearDashboardsToWatch()
-        pushWearDashboardTilesToWatch()
+    }
+
+    /** Returns whether [dashboardId] is assigned to a dashboard tile on the watch. */
+    fun isDashboardAssignedToTile(dashboardId: String): Boolean {
+        return dashboardTiles.values.any { it == dashboardId }
     }
 
     /** Removes a dashboard and syncs the updated list to connected watches. */
     fun deleteDashboard(id: String) = viewModelScope.launch {
+        if (isDashboardAssignedToTile(id)) {
+            _resultSnackbar.emit(
+                getApplication<HomeAssistantApplication>().getString(commonR.string.wear_dashboard_delete_in_use),
+            )
+            return@launch
+        }
         settingsWearRepository.deleteDashboard(id)
         wearDashboards.remove(id)
         sendWearDashboards()
@@ -478,9 +491,18 @@ class SettingsWearViewModel @Inject constructor(
                 "{}",
             ),
         ).mapKeys { it.key.toInt() }
-        setDashboardTiles(dashboardTilesFromWear)
+        setDashboardTilesFromWear(dashboardTilesFromWear)
 
         _hasData.value = true
+    }
+
+    private fun setDashboardTilesFromWear(newDashboardTiles: Map<Int, String>) {
+        setDashboardTiles(
+            WearDashboardTileMappingCompaction.compact(
+                currentMapping = newDashboardTiles,
+                activeTileIds = null,
+            ),
+        )
     }
 
     private fun setDashboardTiles(newDashboardTiles: Map<Int, String>) {

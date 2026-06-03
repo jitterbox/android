@@ -144,19 +144,27 @@ fun SettingsWearDashboardListView(
                 }
 
                 dashboards.values.sortedBy { it.title ?: it.id }.forEach { dashboard ->
+                    val isAssignedToTile = settingsWearViewModel.isDashboardAssignedToTile(dashboard.id)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         SettingsRow(
                             primaryText = dashboard.title ?: dashboard.id,
-                            secondaryText = dashboard.id,
+                            secondaryText = if (isAssignedToTile) {
+                                stringResource(commonR.string.wear_dashboard_assigned_to_tile)
+                            } else {
+                                dashboard.id
+                            },
                             mdiIcon = CommunityMaterial.Icon3.cmd_view_dashboard,
                             enabled = true,
                             onClicked = { onDashboardClicked(dashboard.id) },
                             modifier = Modifier.weight(1f),
                         )
-                        IconButton(onClick = { dashboardToDelete = dashboard }) {
+                        IconButton(
+                            onClick = { dashboardToDelete = dashboard },
+                            enabled = !isAssignedToTile,
+                        ) {
                             Image(
                                 asset = CommunityMaterial.Icon.cmd_delete,
                                 colorFilter = ColorFilter.tint(colorResource(commonR.color.colorOnBackground)),

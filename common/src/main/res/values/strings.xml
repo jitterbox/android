@@ -923,6 +923,8 @@
     <string name="wear_dashboard_add_from_template">Add from template</string>
     <string name="wear_dashboard_delete">Delete dashboard</string>
     <string name="wear_dashboard_delete_confirm">Delete dashboard \"%1$s\" from the phone and watch?</string>
+    <string name="wear_dashboard_delete_in_use">This dashboard is assigned to a tile on your watch. Unassign it before deleting.</string>
+    <string name="wear_dashboard_assigned_to_tile">Assigned to a dashboard tile</string>
     <string name="wear_dashboard_no_dashboards_yet">No wear dashboards yet. Add one from a starter template.</string>
     <string name="wear_dashboard_entities">Entity assignment</string>
     <string name="wear_dashboard_assign_entity">Assign entity</string>
@@ -947,6 +949,12 @@
     <string name="wear_dashboard_entity_alarm">Alarm panel</string>
     <string name="wear_dashboard_entity_front_door">Front door lock</string>
     <string name="wear_dashboard_entity_motion">Motion sensor</string>
+    <string name="wear_dashboard_confirm_action">Confirm this action?</string>
+    <string name="wear_dashboard_climate_current">Current: %1$s</string>
+    <string name="wear_dashboard_climate_decrease">Decrease temperature</string>
+    <string name="wear_dashboard_climate_increase">Increase temperature</string>
+    <string name="wear_dashboard_alarm_arm_away">Arm away</string>
+    <string name="wear_dashboard_alarm_disarm">Disarm</string>
     <string name="failure_send_wear_dashboards">Failed to send wear dashboards to watch</string>
     <string name="template_widget_default">Enter template here</string>
     <string name="template_widget_desc">Render any template with HTML formatting</string>

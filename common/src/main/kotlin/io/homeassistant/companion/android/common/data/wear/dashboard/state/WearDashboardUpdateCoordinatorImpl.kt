@@ -176,6 +176,15 @@ internal class WearDashboardUpdateCoordinatorImpl @Inject constructor(
         stateMutex.withLock {
             entityStates.getOrPut(dashboardId) { mutableMapOf() }[entity.entityId] = entity
         }
+        val integrationRepository = integrationRepositoryOrNull()
+        if (integrationRepository != null) {
+            refreshTemplatesForEntity(
+                dashboardId = dashboardId,
+                config = config,
+                entityId = entity.entityId,
+                integrationRepository = integrationRepository,
+            )
+        }
         publishResolvedState(dashboardId, config, isStale = false, requestTileUpdate = true)
     }
 
@@ -210,9 +219,7 @@ internal class WearDashboardUpdateCoordinatorImpl @Inject constructor(
 
             val templateMap = templateValues.getOrPut(dashboardId) { mutableMapOf() }
             dependencies.templates.forEach { template ->
-                if (template !in templateMap) {
-                    templateMap[template] = integrationRepository.renderTemplate(template, emptyMap())
-                }
+                templateMap[template] = integrationRepository.renderTemplate(template, emptyMap())
             }
         }
 
@@ -284,6 +291,26 @@ internal class WearDashboardUpdateCoordinatorImpl @Inject constructor(
         }
         if (shouldEmit) {
             _tileUpdateRequests.tryEmit(dashboardId)
+        }
+    }
+
+    private suspend fun refreshTemplatesForEntity(
+        dashboardId: String,
+        config: WearDashboardConfig,
+        entityId: String,
+        integrationRepository: IntegrationRepository,
+    ) {
+        val dependencies = WearDashboardDependencyExtractor.extract(config)
+        val affectedTemplates = dependencies.templates.filter { template ->
+            entityId in WearDashboardTemplateEntities.extractEntityIds(template)
+        }
+        if (affectedTemplates.isEmpty()) return
+
+        stateMutex.withLock {
+            val templateMap = templateValues.getOrPut(dashboardId) { mutableMapOf() }
+            affectedTemplates.forEach { template ->
+                templateMap[template] = integrationRepository.renderTemplate(template, emptyMap())
+            }
         }
     }
 

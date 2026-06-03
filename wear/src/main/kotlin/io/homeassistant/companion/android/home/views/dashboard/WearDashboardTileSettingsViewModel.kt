@@ -9,8 +9,13 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import io.homeassistant.companion.android.common.data.wear.dashboard.WearDashboardRepository
 import io.homeassistant.companion.android.common.data.wear.dashboard.model.WearDashboardConfig
 import io.homeassistant.companion.android.common.data.wear.dashboard.state.WearDashboardStateCache
+import io.homeassistant.companion.android.dashboard.WearDashboardSyncNotifier
+import io.homeassistant.companion.android.phone.WearPhoneConfigPublisher
+import io.homeassistant.companion.android.phone.WearPhoneDashboardRequester
 import io.homeassistant.companion.android.tiles.dashboard.WearDashboardTile
 import javax.inject.Inject
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,15 +41,24 @@ class WearDashboardTileSettingsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val dashboardRepository: WearDashboardRepository,
     private val stateCache: WearDashboardStateCache,
+    private val wearPhoneConfigPublisher: WearPhoneConfigPublisher,
+    private val wearPhoneDashboardRequester: WearPhoneDashboardRequester,
+    private val wearDashboardSyncNotifier: WearDashboardSyncNotifier,
 ) : ViewModel() {
 
-    private val tileId: Int = checkNotNull(savedStateHandle.get<Int>(ARG_WEAR_DASHBOARD_TILE_ID))
+    private val tileId: Int = checkNotNull(
+        savedStateHandle.get<Int>(ARG_WEAR_DASHBOARD_TILE_ID),
+    )
 
     private val _uiState = MutableStateFlow(WearDashboardTileSettingsUiState())
     val uiState: StateFlow<WearDashboardTileSettingsUiState> = _uiState.asStateFlow()
 
     init {
+        wearDashboardSyncNotifier.dashboardsUpdated
+            .onEach { refreshState() }
+            .launchIn(viewModelScope)
         viewModelScope.launch {
+            wearPhoneDashboardRequester.requestFromPhoneNow()
             refreshState()
         }
     }
@@ -56,6 +70,7 @@ class WearDashboardTileSettingsViewModel @Inject constructor(
         }
         viewModelScope.launch {
             dashboardRepository.setTileDashboard(tileId = tileId, dashboardId = dashboardId)
+            wearPhoneConfigPublisher.publish()
             refreshState()
             requestTileUpdate()
         }
@@ -63,12 +78,7 @@ class WearDashboardTileSettingsViewModel @Inject constructor(
 
     private suspend fun refreshState() {
         val dashboards = dashboardRepository.getAllDashboards().values.sortedBy { it.title.orEmpty() }
-        var assignedDashboardId = dashboardRepository.getDashboardTileAssignmentAndSaveTileId(tileId)
-        if (assignedDashboardId == null && dashboards.size == 1) {
-            assignedDashboardId = dashboards.first().id
-            dashboardRepository.setTileDashboard(tileId = tileId, dashboardId = assignedDashboardId)
-            requestTileUpdate()
-        }
+        val assignedDashboardId = dashboardRepository.getDashboardTileAssignmentAndSaveTileId(tileId)
         val preview = assignedDashboardId?.let { id ->
             stateCache.getState(id)?.bindingValues?.values?.firstOrNull().orEmpty()
         }.orEmpty()
@@ -81,7 +91,8 @@ class WearDashboardTileSettingsViewModel @Inject constructor(
         }
     }
 
-    private fun requestTileUpdate() {
+    /** Requests a refresh of this tile instance on the watch face. */
+    fun requestTileUpdate() {
         try {
             WearDashboardTile.requestUpdate(context)
         } catch (e: Exception) {

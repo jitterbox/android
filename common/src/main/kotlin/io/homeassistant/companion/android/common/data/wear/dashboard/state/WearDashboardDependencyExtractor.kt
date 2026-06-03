@@ -44,6 +44,10 @@ object WearDashboardDependencyExtractor {
             )
         }
 
+        templates.forEach { template ->
+            entityIds += WearDashboardTemplateEntities.extractEntityIds(template)
+        }
+
         return WearDashboardDependencies(
             entityIds = entityIds,
             templates = templates,

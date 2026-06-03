@@ -172,4 +172,17 @@ class SettingsWearRepository @Inject constructor(
     suspend fun deleteDashboard(id: String) {
         wearDashboardRepository.removeDashboard(id)
     }
+
+    /** Returns tile instance IDs mapped to their assigned dashboard ID. */
+    suspend fun getTileDashboardMapping(): Map<Int, String> = wearDashboardRepository.getTileDashboardMapping()
+
+    /** Replaces all tile-to-dashboard mappings. */
+    suspend fun setAllTileDashboardMapping(mapping: Map<Int, String>) {
+        wearDashboardRepository.setAllTileDashboardMapping(mapping)
+    }
+
+    /** Clears cached tile-to-dashboard mappings on the phone. */
+    suspend fun clearTileDashboardMapping() {
+        wearDashboardRepository.clearTileDashboardMapping()
+    }
 }

@@ -80,6 +80,13 @@ class WearDashboardValidationEngine @Inject constructor(private val profiler: Ha
                 component.entityId?.let { entityId ->
                     validateStepperEntity(entityId, path, entities, online, errors, warnings)
                 }
+                val hasOverlayAction = component.tapAction is WearDashboardAction.OpenOverlay
+                if (component.presentation?.tileIncompatible != true && !hasOverlayAction) {
+                    errors += ValidationError(
+                        path,
+                        "Stepper on tile requires open_overlay tapAction or tileIncompatible presentation",
+                    )
+                }
             }
             is WearDashboardComponent.Picker -> {
                 val hasOverlayAction = component.tapAction is WearDashboardAction.OpenOverlay

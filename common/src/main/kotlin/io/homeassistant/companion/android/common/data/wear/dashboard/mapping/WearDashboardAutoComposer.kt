@@ -6,7 +6,6 @@ import io.homeassistant.companion.android.common.data.wear.dashboard.controls.Ha
 import io.homeassistant.companion.android.common.data.wear.dashboard.controls.HaControlProfiler
 import io.homeassistant.companion.android.common.data.wear.dashboard.controls.HaRefreshClass
 import io.homeassistant.companion.android.common.data.wear.dashboard.model.AutoPageSlot
-import io.homeassistant.companion.android.common.data.wear.dashboard.model.WearDashboardAction
 import io.homeassistant.companion.android.common.data.wear.dashboard.model.WearDashboardAppSurface
 import io.homeassistant.companion.android.common.data.wear.dashboard.model.WearDashboardBinding
 import io.homeassistant.companion.android.common.data.wear.dashboard.model.WearDashboardComponent
@@ -126,7 +125,7 @@ class WearDashboardAutoComposer @Inject constructor(private val profiler: HaCont
                     max = range?.max?.toInt() ?: 100,
                     step = range?.step?.toInt()?.coerceAtLeast(1) ?: 1,
                     entityId = descriptor.entityId,
-                    tapAction = overlayActionIfNeeded(descriptor, surface),
+                    tapAction = null,
                 )
             }
 
@@ -139,7 +138,7 @@ class WearDashboardAutoComposer @Inject constructor(private val profiler: HaCont
                     max = range?.max?.toInt() ?: 100,
                     step = range?.step?.toInt()?.coerceAtLeast(1) ?: 1,
                     entityId = descriptor.entityId,
-                    tapAction = overlayActionIfNeeded(descriptor, surface),
+                    tapAction = null,
                 )
             }
 
@@ -153,7 +152,7 @@ class WearDashboardAutoComposer @Inject constructor(private val profiler: HaCont
                     )
                 },
                 entityId = descriptor.entityId,
-                tapAction = overlayActionIfNeeded(descriptor, surface),
+                tapAction = null,
             )
 
             HaControlKind.Lock, HaControlKind.AlarmPanel -> WearDashboardComponent.StatusChip(
@@ -183,21 +182,6 @@ class WearDashboardAutoComposer @Inject constructor(private val profiler: HaCont
                 icon = iconBinding,
                 secondaryLabel = entityBinding,
             )
-        }
-    }
-
-    private fun overlayActionIfNeeded(
-        descriptor: HaControlDescriptor,
-        surface: WearDashboardSurfaceKind,
-    ): WearDashboardAction? {
-        if (surface != WearDashboardSurfaceKind.Tile) return null
-        return when (descriptor.kind) {
-            HaControlKind.NumericStepper, HaControlKind.EnumPicker, HaControlKind.NumericSlider ->
-                WearDashboardAction.OpenOverlay(
-                    pageId = "${descriptor.entityId}_overlay",
-                    dashboardId = null,
-                )
-            else -> null
         }
     }
 

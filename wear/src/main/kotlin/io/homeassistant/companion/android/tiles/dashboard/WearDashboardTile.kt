@@ -21,8 +21,10 @@ import io.homeassistant.companion.android.common.data.wear.dashboard.model.WearD
 import io.homeassistant.companion.android.common.data.wear.dashboard.model.WearDashboardRefreshPolicy
 import io.homeassistant.companion.android.common.data.wear.dashboard.state.WearDashboardResolvedState
 import io.homeassistant.companion.android.common.data.wear.dashboard.state.WearDashboardStateCache
+import io.homeassistant.companion.android.common.data.wear.dashboard.state.WearDashboardUpdateCoordinator
 import io.homeassistant.companion.android.home.HomeActivity
 import io.homeassistant.companion.android.tiles.MODIFIER_CLICK_REFRESH
+import io.homeassistant.companion.android.tiles.dashboard.WearDashboardTileMappingSync
 import io.homeassistant.companion.android.tiles.RESOURCE_REFRESH
 import io.homeassistant.companion.android.tiles.getNotConfiguredTimeline
 import io.homeassistant.companion.android.tiles.getRefreshButton
@@ -58,10 +60,16 @@ class WearDashboardTile : TileService() {
     lateinit var stateCache: WearDashboardStateCache
 
     @Inject
+    lateinit var updateCoordinator: WearDashboardUpdateCoordinator
+
+    @Inject
     lateinit var renderer: ProtoLayoutWearDashboardRenderer
 
     @Inject
     lateinit var actionSerializer: WearDashboardActionSerializer
+
+    @Inject
+    lateinit var wearDashboardTileMappingSync: WearDashboardTileMappingSync
 
     override fun onTileRequest(requestParams: TileRequest): ListenableFuture<Tile> = serviceScope.future {
         val tileId = requestParams.tileId
@@ -165,13 +173,15 @@ class WearDashboardTile : TileService() {
 
     override fun onTileAddEvent(requestParams: EventBuilders.TileAddEvent): Unit = runBlocking {
         withContext(Dispatchers.IO) {
-            dashboardRepository.getDashboardTileAssignmentAndSaveTileId(requestParams.tileId)
+            dashboardRepository.registerDashboardTile(requestParams.tileId)
+            wearDashboardTileMappingSync.syncActiveTilesAndPublish(applicationContext)
         }
     }
 
     override fun onTileRemoveEvent(requestParams: EventBuilders.TileRemoveEvent): Unit = runBlocking {
         withContext(Dispatchers.IO) {
             dashboardRepository.removeDashboardTileAssignment(requestParams.tileId)
+            wearDashboardTileMappingSync.syncActiveTilesAndPublish(applicationContext)
         }
     }
 
@@ -194,6 +204,11 @@ class WearDashboardTile : TileService() {
         if (clickableId == MODIFIER_CLICK_REFRESH) {
             if (wearPrefsRepository.getWearHapticFeedback()) {
                 hapticClick(applicationContext)
+            }
+            resolveDashboardId(tileId)?.let { dashboardId ->
+                serviceScope.launch {
+                    updateCoordinator.refreshNow(dashboardId)
+                }
             }
             return
         }

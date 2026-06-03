@@ -8,6 +8,7 @@ import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import io.homeassistant.companion.android.common.data.prefs.WearPrefsRepository
 import io.homeassistant.companion.android.common.data.wear.dashboard.WearDashboardRepository
+import io.homeassistant.companion.android.dashboard.WearDashboardTileSettingsActivity
 import io.homeassistant.companion.android.home.HomeActivity
 import javax.inject.Inject
 import kotlinx.coroutines.launch
@@ -79,7 +80,7 @@ class OpenTileSettingsActivity : AppCompatActivity() {
                         context = this,
                         tileId = it,
                     )
-                CONFIG_WEAR_DASHBOARD_TILE -> HomeActivity.getWearDashboardTileSettingsIntent(
+                CONFIG_WEAR_DASHBOARD_TILE -> WearDashboardTileSettingsActivity.newInstance(
                     context = this,
                     tileId = it,
                 )
@@ -87,7 +88,7 @@ class OpenTileSettingsActivity : AppCompatActivity() {
             }
             if (intent.action == CONFIG_WEAR_DASHBOARD_TILE) {
                 lifecycleScope.launch {
-                    dashboardRepository.getDashboardTileAssignmentAndSaveTileId(it)
+                    dashboardRepository.registerDashboardTile(it)
                     settingsIntent?.let { intent -> startActivity(intent) }
                     finish()
                 }

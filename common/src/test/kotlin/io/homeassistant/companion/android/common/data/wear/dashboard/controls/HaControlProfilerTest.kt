@@ -46,7 +46,7 @@ class HaControlProfilerTest {
     }
 
     @Test
-    fun `Given media player with volume when profiled then returns numeric stepper`() {
+    fun `Given media player with volume when profiled then returns numeric slider`() {
         val entity = entity(
             entityId = "media_player.speaker",
             state = "playing",
@@ -59,7 +59,7 @@ class HaControlProfilerTest {
 
         val descriptor = profiler.profile(entity)
 
-        assertEquals(HaControlKind.NumericStepper, descriptor.kind)
+        assertEquals(HaControlKind.NumericSlider, descriptor.kind)
         assertEquals(50f, descriptor.numericRange?.current)
     }
 

@@ -46,7 +46,7 @@ data class WearDashboardCapabilities(
         private const val DYNAMIC_EXPRESSIONS_MIN_SDK = 34
         private const val ONGOING_ACTIVITY_MIN_SDK = 30
         private const val EDGE_BUTTON_MIN_SDK = 34
-        private const val TILE_MAX_INTERACTIVE_CONTROLS = 3
+        private const val TILE_MAX_INTERACTIVE_CONTROLS = 4
         private const val APP_MAX_INTERACTIVE_CONTROLS = 32
 
         /**

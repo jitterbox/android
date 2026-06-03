@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "id": "tv",
+  "title": "TV",
+  "surfaces": {
+    "tile": { "page": "compact" },
+    "app": { "startPage": "compact" }
+  },
+  "pages": [
+    {
+      "id": "compact",
+      "title": "TV",
+      "root": {
+        "type": "column",
+        "id": "root",
+        "children": [
+          {
+            "type": "chip",
+            "id": "temperature",
+            "label": {
+              "type": "template",
+              "template": "{{ states('sensor.main_floor_temperature') }}°"
+            },
+            "presentation": {
+              "chipVariant": "Compact",
+              "emphasis": "Primary"
+            }
+          },
+          {
+            "type": "slider",
+            "id": "volume",
+            "entityId": "media_player.tx_rz610",
+            "min": 0,
+            "max": 100,
+            "step": 10,
+            "value": {
+              "type": "template",
+              "template": "{{ (state_attr('media_player.tx_rz610', 'volume_level') | float(0) * 100) | round(0) }}"
+            },
+            "presentation": {
+              "emphasis": "Secondary",
+              "cardVariant": "Data"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

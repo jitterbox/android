@@ -7,6 +7,11 @@ import io.homeassistant.companion.android.common.data.wear.dashboard.model.WearD
  */
 interface WearDashboardRepository {
 
+    companion object {
+        /** Legacy placeholder tile ID used before instance IDs were tracked. */
+        const val UNKNOWN_TILE_ID = -1
+    }
+
     /** Returns all stored dashboard configs keyed by dashboard ID. */
     suspend fun getAllDashboards(): Map<String, WearDashboardConfig>
 
@@ -47,4 +52,10 @@ interface WearDashboardRepository {
 
     /** Removes the dashboard assignment for [tileId], if present. */
     suspend fun removeDashboardTileAssignment(tileId: Int)
+
+    /** Registers a dashboard tile instance when it is added to the watch carousel. */
+    suspend fun registerDashboardTile(tileId: Int)
+
+    /** Clears all stored tile-to-dashboard mappings. */
+    suspend fun clearTileDashboardMapping()
 }

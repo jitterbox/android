@@ -1,11 +1,13 @@
 package io.homeassistant.companion.android.home.views.dashboard
 
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -28,9 +30,16 @@ import io.homeassistant.companion.android.views.ThemeLazyColumn
  * Dashboard tile settings with on-watch assignment and a read-only preview of live values.
  */
 @Composable
-fun WearDashboardTileSettingsView(uiState: WearDashboardTileSettingsUiState, onAssignDashboard: (String) -> Unit) {
+fun WearDashboardTileSettingsView(
+    uiState: WearDashboardTileSettingsUiState,
+    onAssignDashboard: (String) -> Unit,
+    onFinished: () -> Unit,
+) {
     val assignedDashboard = uiState.dashboards.firstOrNull { it.id == uiState.assignedDashboardId }
     val canChangeAssignment = uiState.dashboards.size > 1
+    val singleUnassignedDashboard = uiState.dashboards.singleOrNull()?.takeIf {
+        uiState.assignedDashboardId == null
+    }
     val assignmentHeaderRes = when {
         canChangeAssignment && uiState.assignedDashboardId != null -> R.string.wear_dashboard_tile_change
         else -> R.string.wear_dashboard_tile_assign
@@ -79,6 +88,23 @@ fun WearDashboardTileSettingsView(uiState: WearDashboardTileSettingsUiState, onA
                     )
                 }
             }
+            singleUnassignedDashboard?.let { dashboard ->
+                item {
+                    Button(
+                        modifier = Modifier.fillMaxWidth(),
+                        icon = {
+                            Image(
+                                asset = CommunityMaterial.Icon3.cmd_view_dashboard,
+                                colorFilter = ColorFilter.tint(wearColorScheme.onSurface),
+                            )
+                        },
+                        label = { Text(stringResource(R.string.wear_dashboard_tile_assign)) },
+                        secondaryLabel = { Text(dashboard.title.orEmpty()) },
+                        onClick = { onAssignDashboard(dashboard.id) },
+                        colors = getFilledTonalButtonColors(),
+                    )
+                }
+            }
             if (assignedDashboard != null) {
                 item {
                     Text(stringResource(R.string.wear_dashboard_tile_change_message))
@@ -94,11 +120,18 @@ fun WearDashboardTileSettingsView(uiState: WearDashboardTileSettingsUiState, onA
                         color = Color.DarkGray,
                     )
                 }
-            } else if (uiState.dashboards.size == 1) {
                 item {
-                    Text(
-                        text = stringResource(R.string.wear_dashboard_tile_assign),
-                        textAlign = TextAlign.Center,
+                    Button(
+                        modifier = Modifier.fillMaxWidth(),
+                        icon = {
+                            Image(
+                                asset = CommunityMaterial.Icon.cmd_check,
+                                colorFilter = ColorFilter.tint(wearColorScheme.onSurface),
+                            )
+                        },
+                        label = { Text(stringResource(R.string.ok)) },
+                        onClick = onFinished,
+                        colors = getFilledTonalButtonColors(),
                     )
                 }
             }
@@ -109,9 +142,13 @@ fun WearDashboardTileSettingsView(uiState: WearDashboardTileSettingsUiState, onA
 @Composable
 fun WearDashboardTileSettingsRoute(viewModel: WearDashboardTileSettingsViewModel = hiltViewModel()) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     WearDashboardTileSettingsView(
         uiState = uiState,
         onAssignDashboard = viewModel::assignDashboard,
+        onFinished = {
+            (context as? ComponentActivity)?.finish()
+        },
     )
 }
 
@@ -128,6 +165,7 @@ private fun WearDashboardTileSettingsPreview() {
             previewText = "72°F",
         ),
         onAssignDashboard = {},
+        onFinished = {},
     )
 }
 
@@ -139,6 +177,7 @@ private fun WearDashboardTileSettingsUnassignedPreview() {
             dashboards = listOf(previewDashboard(id = "home", title = "Home")),
         ),
         onAssignDashboard = {},
+        onFinished = {},
     )
 }
 

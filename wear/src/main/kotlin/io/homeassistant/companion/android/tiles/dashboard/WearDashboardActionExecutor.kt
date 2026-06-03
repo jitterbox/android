@@ -6,6 +6,7 @@ import androidx.core.net.toUri
 import io.homeassistant.companion.android.common.data.integration.onEntityPressedWithoutState
 import io.homeassistant.companion.android.common.data.prefs.WearPrefsRepository
 import io.homeassistant.companion.android.common.data.servers.ServerManager
+import io.homeassistant.companion.android.common.data.wear.dashboard.WearDashboardRepository
 import io.homeassistant.companion.android.common.data.wear.dashboard.model.WearDashboardAction
 import io.homeassistant.companion.android.home.HomeActivity
 import javax.inject.Inject
@@ -26,6 +27,7 @@ import kotlinx.serialization.json.longOrNull
 class WearDashboardActionExecutor @Inject constructor(
     private val serverManager: ServerManager,
     private val wearPrefsRepository: WearPrefsRepository,
+    private val dashboardRepository: WearDashboardRepository,
 ) {
 
     /**
@@ -36,21 +38,30 @@ class WearDashboardActionExecutor @Inject constructor(
             is WearDashboardAction.ToggleEntity -> executeToggleEntity(action)
             is WearDashboardAction.CallService -> executeCallService(action)
             is WearDashboardAction.Refresh -> WearDashboardTile.requestUpdate(context)
-            is WearDashboardAction.OpenFullDashboard -> openFullDashboard(context, action)
-            is WearDashboardAction.Navigate -> openFullDashboard(
-                context,
-                WearDashboardAction.OpenFullDashboard(
-                    dashboardId = action.dashboardId,
-                    pageId = action.pageId,
-                ),
-            )
-            is WearDashboardAction.OpenOverlay -> openFullDashboard(
-                context,
-                WearDashboardAction.OpenFullDashboard(
-                    dashboardId = action.dashboardId ?: return,
-                    pageId = action.pageId,
-                ),
-            )
+            is WearDashboardAction.OpenFullDashboard -> {
+                val dashboardId = resolveDashboardId(action.dashboardId, tileId) ?: return
+                openFullDashboard(context, action.copy(dashboardId = dashboardId))
+            }
+            is WearDashboardAction.Navigate -> {
+                val dashboardId = resolveDashboardId(action.dashboardId, tileId) ?: return
+                openFullDashboard(
+                    context,
+                    WearDashboardAction.OpenFullDashboard(
+                        dashboardId = dashboardId,
+                        pageId = action.pageId,
+                    ),
+                )
+            }
+            is WearDashboardAction.OpenOverlay -> {
+                val dashboardId = resolveDashboardId(action.dashboardId, tileId) ?: return
+                openFullDashboard(
+                    context,
+                    WearDashboardAction.OpenFullDashboard(
+                        dashboardId = dashboardId,
+                        pageId = action.pageId,
+                    ),
+                )
+            }
         }
     }
 
@@ -92,6 +103,13 @@ class WearDashboardActionExecutor @Inject constructor(
             HomeActivity::class.java,
         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(intent)
+    }
+
+    private suspend fun resolveDashboardId(explicitDashboardId: String?, tileId: Int?): String? {
+        if (!explicitDashboardId.isNullOrBlank()) return explicitDashboardId
+        tileId?.let { dashboardRepository.getDashboardTileAssignmentAndSaveTileId(it) }?.let { return it }
+        val dashboards = dashboardRepository.getAllDashboards()
+        return if (dashboards.size == 1) dashboards.keys.first() else null
     }
 
     private fun jsonMapToActionData(data: Map<String, JsonElement>): Map<String, Any?> =

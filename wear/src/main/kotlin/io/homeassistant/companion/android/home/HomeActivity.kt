@@ -17,11 +17,11 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.wear.protolayout.ActionBuilders
 import dagger.hilt.android.AndroidEntryPoint
 import io.homeassistant.companion.android.common.util.SdkVersion
+import io.homeassistant.companion.android.dashboard.WearDashboardTileSettingsActivity
 import io.homeassistant.companion.android.home.views.DEEPLINK_PREFIX_SET_CAMERA_TILE
 import io.homeassistant.companion.android.home.views.DEEPLINK_PREFIX_SET_SHORTCUT_TILE
 import io.homeassistant.companion.android.home.views.DEEPLINK_PREFIX_SET_TEMPLATE_TILE
 import io.homeassistant.companion.android.home.views.DEEPLINK_PREFIX_SET_THERMOSTAT_TILE
-import io.homeassistant.companion.android.home.views.DEEPLINK_WEAR_DASHBOARD_TILE_SETTINGS
 import io.homeassistant.companion.android.home.views.LoadHomePage
 import io.homeassistant.companion.android.onboarding.OnboardingActivity
 import io.homeassistant.companion.android.sensors.SensorReceiver
@@ -123,12 +123,8 @@ class HomeActivity :
             HomeActivity::class.java,
         )
 
-        fun getWearDashboardTileSettingsIntent(context: Context, tileId: Int) = Intent(
-            Intent.ACTION_VIEW,
-            "$DEEPLINK_WEAR_DASHBOARD_TILE_SETTINGS/$tileId".toUri(),
-            context,
-            HomeActivity::class.java,
-        )
+        fun getWearDashboardTileSettingsIntent(context: Context, tileId: Int) =
+            WearDashboardTileSettingsActivity.newInstance(context, tileId)
 
         fun getWearDashboardIntent(context: Context, dashboardId: String, pageId: String? = null): Intent {
             val pageSegment = pageId?.let { "/$it" }.orEmpty()
@@ -141,14 +137,24 @@ class HomeActivity :
         }
     }
 
+    private fun applyWearDashboardTileLaunchUri() {
+        val launchUri = intent.getStringExtra(
+            io.homeassistant.companion.android.tiles.dashboard.WearDashboardTileLaunchActions.EXTRA_LAUNCH_URI,
+        ) ?: return
+        intent.apply {
+            action = Intent.ACTION_VIEW
+            data = launchUri.toUri()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        applyWearDashboardTileLaunchUri()
         super.onCreate(savedInstanceState)
         // Get rid of me!
         presenter.init(this)
         val launchMode = intent.getStringExtra(LAUNCH_MODE)
         if (launchMode == OpenTileSettingsActivity.CONFIG_THERMOSTAT_TILE ||
-            launchMode == OpenTileSettingsActivity.CONFIG_CAMERA_TILE ||
-            launchMode == OpenTileSettingsActivity.CONFIG_WEAR_DASHBOARD_TILE
+            launchMode == OpenTileSettingsActivity.CONFIG_CAMERA_TILE
         ) {
             startActivity(
                 OpenTileSettingsActivity.newInstance(
@@ -157,6 +163,14 @@ class HomeActivity :
                     intent.getIntExtra(OpenTileSettingsActivity.TILE_ID_KEY, 0),
                 ),
             )
+            finish()
+            return
+        }
+        if (launchMode == OpenTileSettingsActivity.CONFIG_WEAR_DASHBOARD_TILE) {
+            val tileId = intent.getIntExtra(OpenTileSettingsActivity.TILE_ID_KEY, 0)
+            if (tileId != 0) {
+                startActivity(WearDashboardTileSettingsActivity.newInstance(this, tileId))
+            }
             finish()
             return
         }

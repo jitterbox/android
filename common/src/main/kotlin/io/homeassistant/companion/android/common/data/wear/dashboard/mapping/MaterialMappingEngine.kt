@@ -46,7 +46,7 @@ data class MaterialComponentPlan(
  */
 object MaterialMappingEngine {
 
-    private const val TILE_MAX_INTERACTIVE = 3
+    private const val TILE_MAX_INTERACTIVE = 4
 
     /**
      * Maps [descriptorKind] to a [MaterialComponentPlan] for [surface].
@@ -104,7 +104,7 @@ object MaterialMappingEngine {
         currentCount: Int,
     ): Boolean = when (surface) {
         io.homeassistant.companion.android.common.data.wear.dashboard.model.WearDashboardSurfaceKind.Tile ->
-            currentCount < TILE_MAX_INTERACTIVE
+            currentCount <= TILE_MAX_INTERACTIVE
         else -> true
     }
 

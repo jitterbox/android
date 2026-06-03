@@ -70,7 +70,6 @@ fun LoadSettingsHomeView(
             composable(SettingsWearMainView.DASHBOARD_TILES) {
                 LaunchedEffect(Unit) {
                     settingsWearViewModel.requestWearConfigFromWatch()
-                    settingsWearViewModel.syncWearDashboardDataToWatch()
                 }
                 SettingsWearDashboardTileList(
                     dashboardTiles = settingsWearViewModel.dashboardTiles,

@@ -33,8 +33,8 @@ import io.homeassistant.companion.android.common.util.kotlinJsonMapper
 import io.homeassistant.companion.android.database.wear.FavoritesDao
 import io.homeassistant.companion.android.database.wear.getAll
 import io.homeassistant.companion.android.database.wear.replaceAll
+import io.homeassistant.companion.android.dashboard.WearDashboardSyncNotifier
 import io.homeassistant.companion.android.home.HomeActivity
-import io.homeassistant.companion.android.home.HomePresenterImpl
 import io.homeassistant.companion.android.tiles.CameraTile
 import io.homeassistant.companion.android.tiles.ConversationTile
 import io.homeassistant.companion.android.tiles.ShortcutsTile
@@ -90,6 +90,12 @@ class PhoneSettingsListener :
     @Inject
     lateinit var wearDashboardUpdateCoordinator: WearDashboardUpdateCoordinator
 
+    @Inject
+    lateinit var wearPhoneConfigPublisher: WearPhoneConfigPublisher
+
+    @Inject
+    lateinit var wearDashboardSyncNotifier: WearDashboardSyncNotifier
+
     // This scope is never canceled so coroutines survive service destruction, keeping the service
     // in memory until the coroutine completes. A better approach would be to use runBlocking for
     // short operations (or a worker) and delegate login to the onboarding activity.
@@ -98,69 +104,7 @@ class PhoneSettingsListener :
     override fun onMessageReceived(event: MessageEvent) {
         Timber.d("Message received: $event")
         if (event.path == "/requestConfig") {
-            sendPhoneData()
-        }
-    }
-
-    private fun sendPhoneData() = serviceScope.launch {
-        val currentFavorites = favoritesDao.getAll()
-        val putDataRequest = PutDataMapRequest.create("/config").run {
-            dataMap.putLong(WearDataMessages.KEY_UPDATE_TIME, System.nanoTime())
-            val isRegistered = serverManager.isRegistered()
-            dataMap.putBoolean(WearDataMessages.CONFIG_IS_AUTHENTICATED, isRegistered)
-            if (isRegistered) {
-                dataMap.putInt(WearDataMessages.CONFIG_SERVER_ID, serverManager.getServer()?.id ?: 0)
-                dataMap.putString(
-                    WearDataMessages.CONFIG_SERVER_EXTERNAL_URL,
-                    serverManager.getServer()?.connection?.externalUrl ?: "",
-                )
-                dataMap.putString(
-                    WearDataMessages.CONFIG_SERVER_WEBHOOK_ID,
-                    serverManager.getServer()?.connection?.webhookId ?: "",
-                )
-                dataMap.putString(
-                    WearDataMessages.CONFIG_SERVER_CLOUD_URL,
-                    serverManager.getServer()?.connection?.cloudUrl ?: "",
-                )
-                dataMap.putString(
-                    WearDataMessages.CONFIG_SERVER_CLOUDHOOK_URL,
-                    serverManager.getServer()?.connection?.cloudhookUrl ?: "",
-                )
-                dataMap.putBoolean(
-                    WearDataMessages.CONFIG_SERVER_USE_CLOUD,
-                    serverManager.getServer()?.connection?.useCloud ?: false,
-                )
-                dataMap.putString(
-                    WearDataMessages.CONFIG_SERVER_REFRESH_TOKEN,
-                    serverManager.getServer()?.session?.refreshToken ?: "",
-                )
-            }
-            dataMap.putString(
-                WearDataMessages.CONFIG_SUPPORTED_DOMAINS,
-                kotlinJsonMapper.encodeToString(HomePresenterImpl.supportedDomains),
-            )
-            dataMap.putString(WearDataMessages.CONFIG_FAVORITES, kotlinJsonMapper.encodeToString(currentFavorites))
-            dataMap.putString(
-                WearDataMessages.CONFIG_TEMPLATE_TILES,
-                kotlinJsonMapper.encodeToString(wearPrefsRepository.getAllTemplateTiles()),
-            )
-            dataMap.putString(
-                WearDataMessages.CONFIG_WEAR_DASHBOARD_TILES,
-                wearDashboardJson.encodeToString(
-                    dashboardRepository.getTileDashboardMapping().mapKeys { it.key.toString() },
-                ),
-            )
-            setUrgent()
-            asPutDataRequest()
-        }
-
-        try {
-            Wearable.getDataClient(this@PhoneSettingsListener).putDataItem(putDataRequest).await()
-            Timber.d("Successfully sent /config to device")
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Timber.e(e, "Failed to send /config to device")
+            wearPhoneConfigPublisher.publish()
         }
     }
 
@@ -269,7 +213,7 @@ class PhoneSettingsListener :
             }
         }
 
-        sendPhoneData()
+        wearPhoneConfigPublisher.publish()
     }
 
     private suspend fun sendLoginResult(id: String?, success: Boolean, exception: String?) {
@@ -336,11 +280,32 @@ class PhoneSettingsListener :
 
         wearDashboardUpdateCoordinator.stopAll()
         dashboardRepository.setAllDashboards(validatedDashboards)
+        val prunedMapping = pruneTileAssignments(validatedDashboards.keys)
         Timber.d("Saved ${validatedDashboards.size} wear dashboards from phone")
         validatedDashboards.keys.forEach { dashboardId ->
             wearDashboardUpdateCoordinator.startTracking(dashboardId)
         }
+        if (prunedMapping) {
+            wearPhoneConfigPublisher.publish()
+        }
+        wearDashboardSyncNotifier.notifyDashboardsUpdated()
         updateTiles()
+    }
+
+    private suspend fun pruneTileAssignments(validDashboardIds: Set<String>): Boolean {
+        val mapping = dashboardRepository.getTileDashboardMapping().toMutableMap()
+        var changed = false
+        mapping.keys.toList().forEach { tileId ->
+            val dashboardId = mapping[tileId].orEmpty()
+            if (dashboardId.isNotEmpty() && dashboardId !in validDashboardIds) {
+                mapping.remove(tileId)
+                changed = true
+            }
+        }
+        if (changed) {
+            dashboardRepository.setAllTileDashboardMapping(mapping)
+        }
+        return changed
     }
 
     private fun saveWearDashboardTiles(dataMap: DataMap) = serviceScope.launch {
@@ -353,6 +318,7 @@ class PhoneSettingsListener :
 
         dashboardRepository.setAllTileDashboardMapping(tileMappingFromPhone)
         Timber.d("Saved wear dashboard tile mapping from phone: $tileMappingFromPhone")
+        wearDashboardSyncNotifier.notifyDashboardsUpdated()
         updateTiles()
     }
 

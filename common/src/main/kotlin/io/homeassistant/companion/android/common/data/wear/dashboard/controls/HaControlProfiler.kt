@@ -162,9 +162,9 @@ class HaControlProfiler @Inject constructor() {
                 preferredTapAction = WearDashboardAction.ToggleEntity(entity.entityId),
             )
         }
-        val volume = entity.getVolumeLevel() ?: return base.copy(kind = HaControlKind.NumericStepper)
+        val volume = entity.getVolumeLevel() ?: return base.copy(kind = HaControlKind.NumericSlider)
         return base.copy(
-            kind = HaControlKind.NumericStepper,
+            kind = HaControlKind.NumericSlider,
             numericRange = HaNumericRange(
                 current = volume.value,
                 min = volume.min,

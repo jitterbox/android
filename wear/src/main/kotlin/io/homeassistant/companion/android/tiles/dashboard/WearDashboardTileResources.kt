@@ -33,7 +33,7 @@ object WearDashboardTileResources {
     ) {
         val iconSizePx = (ICON_SIZE_DP * screenDensity).roundToInt()
         iconResourceIds.forEach { resourceId ->
-            val iconName = resourceId.substringAfterLast(':')
+            val iconName = iconNameFromResourceId(resourceId)
             val icon = getIcon(iconName, "sensor", context)
             val iconBitmap = IconicsDrawable(context, icon).apply {
                 colorInt = Color.WHITE
@@ -60,4 +60,25 @@ object WearDashboardTileResources {
             )
         }
     }
+
+    /**
+     * Extracts the Home Assistant icon name from a dashboard tile resource id.
+     *
+     * Resource ids use the form `icon:<componentId>:<iconName>` where [iconName] may contain
+     * colons (for example `mdi:volume-high`).
+     */
+    internal fun iconNameFromResourceId(resourceId: String): String {
+        require(resourceId.startsWith(ICON_RESOURCE_PREFIX)) {
+            "Invalid icon resource id: $resourceId"
+        }
+        val payload = resourceId.removePrefix(ICON_RESOURCE_PREFIX)
+        val separatorIndex = payload.indexOf(':')
+        return if (separatorIndex >= 0) {
+            payload.substring(separatorIndex + 1)
+        } else {
+            payload
+        }
+    }
+
+    private const val ICON_RESOURCE_PREFIX = "icon:"
 }

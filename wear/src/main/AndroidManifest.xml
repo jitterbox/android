@@ -64,6 +64,14 @@
             android:name="com.google.android.wearable.standalone"
             android:value="false" />
 
+        <activity android:name=".dashboard.WearDashboardOverlayActivity"
+            android:exported="false"
+            android:taskAffinity="" />
+        <activity
+            android:name=".dashboard.WearDashboardTileSettingsActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity="" />
         <activity android:name=".home.HomeActivity"
             android:exported="true">
             <intent-filter>

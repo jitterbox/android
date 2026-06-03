@@ -21,7 +21,7 @@ internal class WearDashboardRepositoryImpl @Inject constructor(
         const val PREF_WEAR_DASHBOARD_TILES = "wear_dashboard_tiles"
 
         @VisibleForTesting
-        const val UNKNOWN_TILE_ID = -1
+        const val UNKNOWN_TILE_ID = WearDashboardRepository.UNKNOWN_TILE_ID
     }
 
     override suspend fun getAllDashboards(): Map<String, WearDashboardConfig> = readDashboards()
@@ -72,15 +72,19 @@ internal class WearDashboardRepositoryImpl @Inject constructor(
                 return dashboardId
             }
         }
-        registerTileIfNeeded(mapping, tileId)
         return mapping[tileId]?.takeIf { it.isNotEmpty() }
     }
 
-    private suspend fun registerTileIfNeeded(mapping: MutableMap<Int, String>, tileId: Int) {
+    override suspend fun registerDashboardTile(tileId: Int) {
+        val mapping = readTileMapping().toMutableMap()
         if (tileId !in mapping) {
             mapping[tileId] = ""
             writeTileMapping(mapping)
         }
+    }
+
+    override suspend fun clearTileDashboardMapping() {
+        writeTileMapping(emptyMap())
     }
 
     override suspend fun removeDashboardTileAssignment(tileId: Int) {

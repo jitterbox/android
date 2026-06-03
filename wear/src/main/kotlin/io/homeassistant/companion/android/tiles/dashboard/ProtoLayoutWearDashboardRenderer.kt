@@ -33,6 +33,8 @@ private const val BUTTON_SIZE_DP = 48f
 private const val ICON_SIZE_DP = 24f
 private const val SPACING_DP = 4f
 private const val PROGRESS_RING_THICKNESS_DP = 4f
+private const val PROGRESS_RING_COLOR = 0xFF03DAC5.toInt()
+private const val PROGRESS_RING_BACKGROUND_COLOR = 0x33FFFFFF.toInt()
 private const val TILE_BACKGROUND_COLOR = 0xFF000000.toInt()
 
 /**
@@ -51,6 +53,8 @@ class ProtoLayoutWearDashboardRenderer @Inject constructor(
     /** Device parameters from the active tile request. */
     var deviceParameters: DeviceParameters? = null
 
+    private var dashboardId: String? = null
+
     override fun render(
         config: WearDashboardConfig,
         pageId: String,
@@ -60,6 +64,7 @@ class ProtoLayoutWearDashboardRenderer @Inject constructor(
         actionSerializer.clear()
         iconResourceIds.clear()
         dynamicExpressionRenderer.beginRenderPass(capabilities.maxDynamicExpressions)
+        dashboardId = config.id
 
         val page = config.pages.firstOrNull { it.id == pageId }
             ?: config.pages.firstOrNull()
@@ -222,7 +227,7 @@ class ProtoLayoutWearDashboardRenderer @Inject constructor(
                 depth,
             )
         }?.let { element ->
-            applyComponentActions(element, component, enabled)
+            applyComponentActions(context, element, component, enabled)
         }
     }
 
@@ -264,8 +269,23 @@ class ProtoLayoutWearDashboardRenderer @Inject constructor(
     ): LayoutElement {
         val label = component.text?.let { stateResolver.resolveString(it, state) }.orEmpty()
         val iconName = component.icon?.let { stateResolver.resolveString(it, state) }
+        val tapAction = component.tapAction?.takeIf { enabled }
+        val clickable = tapAction?.let { action ->
+            buildClickable(context, action, component.id)
+        }
 
-        if (iconName != null) {
+        if (label.isNotBlank() && clickable != null) {
+            return CompactChip.Builder(
+                context,
+                label,
+                clickable,
+                deviceParams,
+            )
+                .setChipColors(ChipColors.primaryChipColors(materialColors(context)))
+                .build()
+        }
+
+        if (iconName != null && clickable != null) {
             val resourceId = iconResourceId(component.id, iconName)
             iconResourceIds.add(resourceId)
             return LayoutElementBuilders.Box.Builder()
@@ -273,6 +293,7 @@ class ProtoLayoutWearDashboardRenderer @Inject constructor(
                 .setHeight(DimensionBuilders.dp(BUTTON_SIZE_DP))
                 .setModifiers(
                     clickableModifiers(
+                        context = context,
                         action = component.tapAction,
                         componentId = component.id,
                         enabled = enabled,
@@ -288,14 +309,6 @@ class ProtoLayoutWearDashboardRenderer @Inject constructor(
                 .build()
         }
 
-        val theme = materialColors(context)
-        val clickable = component.tapAction?.takeIf { enabled }?.let { action ->
-            ModifiersBuilders.Clickable.Builder()
-                .setId(actionSerializer.registerAction(action, component.id))
-                .setOnClick(ActionBuilders.LoadAction.Builder().build())
-                .build()
-        }
-
         if (clickable != null) {
             return CompactChip.Builder(
                 context,
@@ -303,12 +316,12 @@ class ProtoLayoutWearDashboardRenderer @Inject constructor(
                 clickable,
                 deviceParams,
             )
-                .setChipColors(ChipColors.primaryChipColors(theme))
+                .setChipColors(ChipColors.primaryChipColors(materialColors(context)))
                 .build()
         }
 
         return LayoutElementBuilders.Text.Builder()
-            .setText(label)
+            .setText(label.ifEmpty { iconName.orEmpty() })
             .setMaxLines(2)
             .build()
     }
@@ -327,10 +340,7 @@ class ProtoLayoutWearDashboardRenderer @Inject constructor(
 
         val tapAction = component.tapAction?.takeIf { enabled }
         val clickable = tapAction?.let { action ->
-            ModifiersBuilders.Clickable.Builder()
-                .setId(actionSerializer.registerAction(action, component.id))
-                .setOnClick(ActionBuilders.LoadAction.Builder().build())
-                .build()
+            buildClickable(context, action, component.id)
         }
 
         if (clickable != null) {
@@ -355,25 +365,52 @@ class ProtoLayoutWearDashboardRenderer @Inject constructor(
         state: WearDashboardResolvedState,
         capabilities: WearDashboardCapabilities,
     ): LayoutElement {
-        val rawValue = stateResolver.resolveString(component.value, state)
-        val numericValue = stateResolver.parseInt(rawValue, component.min)
-        val range = (component.max - component.min).coerceAtLeast(1)
-        val progress = ((numericValue - component.min).toFloat() / range).coerceIn(0f, 1f)
+        val progress = progressFraction(component.value, component.min, component.max, state)
+        val backgroundArc = buildStaticProgressArc(
+            sweepDegrees = 360f,
+            color = PROGRESS_RING_BACKGROUND_COLOR,
+        )
 
         if (capabilities.supportsDynamicExpressions) {
-            dynamicExpressionRenderer.renderProgressRing(progress)?.let { return it }
+            dynamicExpressionRenderer.renderProgressRing(progress)?.let { progressArc ->
+                return LayoutElementBuilders.Box.Builder()
+                    .addContent(backgroundArc)
+                    .addContent(progressArc)
+                    .build()
+            }
         }
 
-        val sweepDegrees = progress * 360f
-        return LayoutElementBuilders.Arc.Builder()
+        val progressArc = buildStaticProgressArc(
+            sweepDegrees = progress * 360f,
+            color = PROGRESS_RING_COLOR,
+        )
+        return LayoutElementBuilders.Box.Builder()
+            .addContent(backgroundArc)
+            .addContent(progressArc)
+            .build()
+    }
+
+    private fun buildStaticProgressArc(sweepDegrees: Float, color: Int): LayoutElement =
+        LayoutElementBuilders.Arc.Builder()
             .addContent(
                 LayoutElementBuilders.ArcLine.Builder()
                     .setLength(DimensionBuilders.DegreesProp.Builder(sweepDegrees).build())
                     .setThickness(DimensionBuilders.DpProp.Builder(PROGRESS_RING_THICKNESS_DP).build())
-                    .setColor(ColorBuilders.argb(0xFF03DAC5.toInt()))
+                    .setColor(ColorBuilders.argb(color))
                     .build(),
             )
             .build()
+
+    private fun progressFraction(
+        value: WearDashboardBinding,
+        min: Int,
+        max: Int,
+        state: WearDashboardResolvedState,
+    ): Float {
+        val rawValue = stateResolver.resolveString(value, state)
+        val numericValue = stateResolver.parseInt(rawValue, min)
+        val range = (max - min).coerceAtLeast(1)
+        return ((numericValue - min).toFloat() / range).coerceIn(0f, 1f)
     }
 
     private fun renderRow(
@@ -414,16 +451,44 @@ class ProtoLayoutWearDashboardRenderer @Inject constructor(
         capabilities: WearDashboardCapabilities,
         depth: Int,
     ): LayoutElement {
-        val children = renderChildComponents(
-            context,
-            deviceParams,
-            WearDashboardLayoutRules.limitChildren(component.children, capabilities.maxChildrenPerContainer),
-            state,
-            capabilities,
-            depth + 1,
+        val limitedChildren = WearDashboardLayoutRules.limitChildren(
+            component.children,
+            capabilities.maxChildrenPerContainer,
         )
-        return LayoutElementBuilders.Column.Builder().apply {
-            children.forEachIndexed { index, child ->
+        val arcOverlays = mutableListOf<LayoutElement>()
+        val regularElements = mutableListOf<LayoutElement>()
+
+        limitedChildren.forEach { child ->
+            when (child) {
+                is WearDashboardComponent.Slider -> {
+                    arcOverlays.add(renderSlider(child, state, capabilities))
+                    regularElements.add(renderSliderVolumeLabel(child, state))
+                }
+                is WearDashboardComponent.ProgressRing -> {
+                    arcOverlays.add(renderProgressRing(child, state, capabilities))
+                }
+                else -> {
+                    renderComponent(context, deviceParams, child, state, capabilities, depth + 1)
+                        ?.let { regularElements.add(it) }
+                }
+            }
+        }
+
+        return when {
+            arcOverlays.isEmpty() -> buildVerticalStack(regularElements)
+            regularElements.isEmpty() -> LayoutElementBuilders.Box.Builder().apply {
+                arcOverlays.forEach { addContent(it) }
+            }.build()
+            else -> LayoutElementBuilders.Box.Builder()
+                .addContent(buildVerticalStack(regularElements))
+                .apply { arcOverlays.forEach { addContent(it) } }
+                .build()
+        }
+    }
+
+    private fun buildVerticalStack(elements: List<LayoutElement>): LayoutElement =
+        LayoutElementBuilders.Column.Builder().apply {
+            elements.forEachIndexed { index, child ->
                 if (index > 0) {
                     addContent(
                         LayoutElementBuilders.Spacer.Builder()
@@ -434,7 +499,6 @@ class ProtoLayoutWearDashboardRenderer @Inject constructor(
                 addContent(child)
             }
         }.build()
-    }
 
     private fun renderBox(
         context: Context,
@@ -536,6 +600,23 @@ class ProtoLayoutWearDashboardRenderer @Inject constructor(
         state = state,
         capabilities = capabilities,
     )
+
+    private fun renderSliderVolumeLabel(
+        component: WearDashboardComponent.Slider,
+        state: WearDashboardResolvedState,
+    ): LayoutElement {
+        val rawValue = stateResolver.resolveString(component.value, state)
+        val label = if (rawValue.isBlank()) "—" else "$rawValue%"
+        return LayoutElementBuilders.Text.Builder()
+            .setText(label)
+            .setMaxLines(1)
+            .setFontStyle(
+                LayoutElementBuilders.FontStyle.Builder()
+                    .setSize(DimensionBuilders.sp(DEFAULT_TEXT_SIZE_SP))
+                    .build(),
+            )
+            .build()
+    }
 
     private fun renderStepper(
         component: WearDashboardComponent.Stepper,
@@ -713,10 +794,7 @@ class ProtoLayoutWearDashboardRenderer @Inject constructor(
         enabled: Boolean,
     ): LayoutElement {
         val clickable = tapAction?.takeIf { enabled }?.let { action ->
-            ModifiersBuilders.Clickable.Builder()
-                .setId(actionSerializer.registerAction(action, componentId))
-                .setOnClick(ActionBuilders.LoadAction.Builder().build())
-                .build()
+            buildClickable(context, action, componentId)
         }
         if (clickable != null) {
             return CompactChip.Builder(
@@ -756,6 +834,7 @@ class ProtoLayoutWearDashboardRenderer @Inject constructor(
     }
 
     private fun applyComponentActions(
+        context: Context,
         element: LayoutElement,
         component: WearDashboardComponent,
         enabled: Boolean,
@@ -764,23 +843,44 @@ class ProtoLayoutWearDashboardRenderer @Inject constructor(
             return element
         }
         val tapAction = component.tapAction ?: return element
-        val clickableId = actionSerializer.registerAction(tapAction, component.id)
         return LayoutElementBuilders.Box.Builder()
             .addContent(element)
             .setModifiers(
                 ModifiersBuilders.Modifiers.Builder()
-                    .setClickable(
-                        ModifiersBuilders.Clickable.Builder()
-                            .setId(clickableId)
-                            .setOnClick(ActionBuilders.LoadAction.Builder().build())
-                            .build(),
-                    )
+                    .setClickable(buildClickable(context, tapAction, component.id))
                     .build(),
             )
             .build()
     }
 
+    private fun buildClickable(
+        context: Context,
+        action: WearDashboardAction,
+        componentId: String?,
+    ): ModifiersBuilders.Clickable {
+        val configDashboardId = dashboardId
+        val launchAction = configDashboardId?.let { dashboardIdValue ->
+            WearDashboardTileLaunchActions.launchActionFor(
+                packageName = context.packageName,
+                configDashboardId = dashboardIdValue,
+                action = action,
+            )
+        }
+        val clickableBuilder = ModifiersBuilders.Clickable.Builder()
+        if (launchAction != null) {
+            clickableBuilder
+                .setId(componentId ?: "wear_dashboard_launch")
+                .setOnClick(launchAction)
+        } else {
+            clickableBuilder
+                .setId(actionSerializer.registerAction(action, componentId))
+                .setOnClick(ActionBuilders.LoadAction.Builder().build())
+        }
+        return clickableBuilder.build()
+    }
+
     private fun clickableModifiers(
+        context: Context,
         action: WearDashboardAction?,
         componentId: String?,
         enabled: Boolean = true,
@@ -789,12 +889,7 @@ class ProtoLayoutWearDashboardRenderer @Inject constructor(
             return ModifiersBuilders.Modifiers.Builder().build()
         }
         return ModifiersBuilders.Modifiers.Builder()
-            .setClickable(
-                ModifiersBuilders.Clickable.Builder()
-                    .setId(actionSerializer.registerAction(action, componentId))
-                    .setOnClick(ActionBuilders.LoadAction.Builder().build())
-                    .build(),
-            )
+            .setClickable(buildClickable(context, action, componentId))
             .build()
     }
 

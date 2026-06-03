@@ -27,4 +27,14 @@ class WearDashboardDependencyExtractorTest {
         assertTrue("battery_text.text" in paths)
         assertTrue("lock.icon" in paths)
     }
+
+    @Test
+    fun `Given template with state_attr when extracting dependencies then entity id is included`() {
+        val template =
+            "{{ (state_attr('media_player.tx_rz610', 'volume_level') | float(0) * 100) | round(0) }}"
+
+        val entityIds = WearDashboardTemplateEntities.extractEntityIds(template)
+
+        assertTrue("media_player.tx_rz610" in entityIds)
+    }
 }

@@ -4,11 +4,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
+import androidx.wear.compose.material3.AlertDialog
+import androidx.wear.compose.material3.AlertDialogDefaults
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.ScrollIndicator
 import androidx.wear.compose.material3.Text
@@ -23,8 +26,24 @@ import io.homeassistant.companion.android.views.ThemeLazyColumn
 @Composable
 fun WearDashboardScreen(viewModel: WearDashboardViewModel = hiltViewModel()) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
 
     WearAppTheme {
+        if (uiState.pendingConfirmation != null && uiState.overlaySpec == null) {
+            AlertDialog(
+                visible = true,
+                onDismissRequest = viewModel::onDismissConfirmation,
+                title = { Text(stringResource(R.string.wear_dashboard_confirm_action)) },
+                confirmButton = {
+                    AlertDialogDefaults.ConfirmButton(
+                        onClick = { viewModel.onConfirmPendingAction(context) },
+                    )
+                },
+                dismissButton = {
+                    AlertDialogDefaults.DismissButton(onClick = viewModel::onDismissConfirmation)
+                },
+            )
+        }
         when {
             uiState.isLoading -> {
                 ThemeLazyColumn {
@@ -45,6 +64,19 @@ fun WearDashboardScreen(viewModel: WearDashboardViewModel = hiltViewModel()) {
                         )
                     }
                 }
+            }
+            uiState.overlaySpec != null -> {
+                WearDashboardOverlayContent(
+                    spec = checkNotNull(uiState.overlaySpec),
+                    entity = uiState.overlayEntity,
+                    onVolumeStep = viewModel::onOverlayVolumeStep,
+                    onClimateStep = viewModel::onOverlayClimateStep,
+                    onArmAway = viewModel::onOverlayArmAway,
+                    onDisarm = viewModel::onOverlayDisarm,
+                    pendingConfirmation = uiState.pendingConfirmation,
+                    onConfirmPendingAction = { viewModel.onConfirmPendingAction(context) },
+                    onDismissConfirmation = viewModel::onDismissConfirmation,
+                )
             }
             else -> {
                 val columnState = rememberTransformingLazyColumnState()

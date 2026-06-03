@@ -26,6 +26,7 @@ object WearDataMessages {
 
     const val PATH_UPDATE_WEAR_DASHBOARDS = "/updateWearDashboards"
     const val PATH_UPDATE_WEAR_DASHBOARD_TILES = "/updateWearDashboardTiles"
+    const val PATH_REQUEST_WEAR_DASHBOARDS = "/requestWearDashboards"
 
     const val LOGIN_RESULT_EXCEPTION = "exception"
 
